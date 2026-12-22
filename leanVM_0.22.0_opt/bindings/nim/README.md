@@ -1,0 +1,135 @@
+# lean-pq Nim bindings
+
+Nim bindings for leanXMSS and leanSPHINCS signatures, their recursive aggregation, and the consensus VRF tree.
+
+## Install
+
+Needs Nim 2.2.12+. In your `.nimble`:
+
+<!-- x-release-please-start-version -->
+```nim
+requires "https://github.com/leanEthereum/leanVM?subdir=bindings/nim#bindings-v0.22.0"
+```
+<!-- x-release-please-end -->
+
+Or from the command line:
+
+<!-- x-release-please-start-version -->
+```sh
+nimble install "https://github.com/leanEthereum/leanVM?subdir=bindings/nim#bindings-v0.22.0"
+```
+<!-- x-release-please-end -->
+
+With [nimbus-build-system](https://github.com/status-im/nimbus-build-system), vendor the tag as a submodule and add `--path:"vendor/leanVM/bindings/nim"` to `config.nims`:
+
+<!-- x-release-please-start-version -->
+```sh
+git submodule add https://github.com/leanEthereum/leanVM vendor/leanVM
+git -C vendor/leanVM checkout bindings-v0.22.0
+```
+<!-- x-release-please-end -->
+
+The package depends on [`results`](https://github.com/arnetheduck/nim-results); with nimbus-build-system, vendor it too.
+
+The first build downloads the prebuilt archive with curl, for Linux x86_64 and aarch64 (glibc), macOS (universal) and Windows x86_64 (MinGW-w64 gcc, not `--cc:vcc`), so no Rust is needed. For other targets or offline builds, pass `-d:leanPqNativeDir=DIR` holding your own `liblean_pq_native.a`.
+
+## Example
+
+```nim
+import lean_pq
+
+proc main() =
+  var
+    message: LeanPqMessage
+    seed: LeanPqSeed
+  message[0] = 0x42
+  seed[0] = 0x01
+
+  let
+    xmssKey = XmssSecretKey.fromSeedPruned(seed, 0, 1023).expect("key") # a testnet key: fromSeed(seed) is the specification's
+    xmssPublicKey = xmssKey.publicKey().expect("public key")
+    xmssSignature = xmssKey.sign(message, 7).expect("signature")
+  doAssert xmssVerify(xmssPublicKey, message, xmssSignature)
+
+  let
+    sphincsKey = SphincsSecretKey.generate().expect("key")
+    sphincsPublicKey = sphincsKey.publicKey().expect("public key")
+    sphincsSignature = sphincsKey.sign(message).expect("signature")
+  doAssert sphincsVerify(sphincsPublicKey, message, sphincsSignature)
+
+  seed[0] = 0x03
+  let
+    vrfKey = VrfKey.initPruned(seed, 1000, 2000).expect("key") # a testnet range: VrfKey.init(seed) is the whole tree
+    vrfRoot = vrfKey.root().expect("root")
+  doAssert vrfVerify(vrfRoot, 1500, vrfKey.proof(1500).expect("proof"))
+
+  # Handles are freed when collected; `close` frees them now.
+  xmssKey.close()
+  doAssert xmssKey.sign(message, 8).isErr()
+
+main()
+```
+
+- leanXMSS keys are stateful: store your own leaf index next to `XmssSecretKey.toBytes()` and never sign two different messages at the same index.
+- Building a leanXMSS key (`generate`, `fromSeed`, `fromBytes`) hashes all `2^32` one-time keys, which takes hours on one core: build it once and keep its cache (below). The build runs on one thread and can be neither interrupted nor resumed; building the cache in parts, on several threads and with checkpoints, is a coming addition.
+- `XmssSecretKey.fromSeedPruned(seed, first, last)` builds a key over the leaf indices `first .. last` only, both included, for testnets and custom setups as in the example: its public key is not the specification's, so keep the range with the seed. An empty range and a leaf index outside the range are errors.
+- leanSPHINCS keys are stateless and deterministic, and sign at most `2^30` messages.
+- `toBytes()` is the key's 32-byte seed, which is secret, so `fromBytes` rebuilds the specification's key. Restore a pruned leanXMSS key with `fromSeedPruned` and its range, or from its cache.
+- `XmssSecretKey.cacheToBytes()` returns the key's cache, which is not secret: its range and the lowest level of its tree the key stores (64 MiB for the specification's key). `XmssSecretKey.fromCacheBytes(seed, publicKey, cache)` loads the key, pruned or not, from it instead of building the tree again, checking it against the public key.
+- Fallible calls return `Result[T, string]` from [`results`](https://github.com/arnetheduck/nim-results); verification returns `bool`. Modules are `{.push raises: [], gcsafe.}` and build under `--mm:refc` and `--mm:orc`.
+- Every later call on a closed value returns an error. Do not `close` a value while another thread uses it.
+
+## Aggregate
+
+With the keys and signatures above:
+
+```nim
+let
+  leaf = LeanPqAggregate.init(
+    xmss = [XmssSignedMessage(
+      publicKey: xmssPublicKey, message: message, signature: xmssSignature)],
+    sphincs = [SphincsSignedMessage(
+      publicKey: sphincsPublicKey, message: message, signature: sphincsSignature)],
+  ).expect("leaf")
+  root = LeanPqAggregate.init([leaf]).expect("root")
+  encoded = root.toBytes().expect("bytes")
+  received = LeanPqAggregate.fromBytes(
+    encoded,
+    [LeanPqClaim(publicKey: xmssPublicKey, message: message)],
+    [LeanPqClaim(publicKey: sphincsPublicKey, message: message)],
+  ).expect("verifies")
+doAssert received.xmssClaims().expect("claims").len == 1
+```
+
+- `LeanPqAggregate.init` verifies raw signatures first and takes at most `MaxAggregateChildren` (16) children, which it neither consumes nor closes.
+- `LeanPqAggregate.initOnly` takes the claims the result proves too, in any order; each must be one the inputs cover.
+- `toBytes` is the proof alone: send the claims (`xmssClaims`, `sphincsClaims`) alongside it.
+- `LeanPqAggregate.fromBytes` takes the claims in any order (a repeat counts once) and fails for any other set, so every `LeanPqAggregate` is proven.
+- `leanPqSetup(threads)` fails if the prover already runs with another thread count. See [Proving](https://github.com/leanEthereum/leanVM/tree/main/bindings#proving).
+- A process forked after the prover started cannot aggregate.
+
+## VRF
+
+A key is a 32-byte seed. `VrfKey.init(seed)` builds the `pq` specification's key, whose root, `compute_vrf_root(seed)`, depends on the seed alone; it hashes all `2^31` slots, which is slow, so keep its cache (below). `VrfKey.initPruned(seed, start, stop)` builds a key over the slots `start ..< stop` only, for testnets as in the example: its root is not the specification's, so keep the range with the seed. A proof costs about `3 sqrt(R)` hashes for `R` slots. A proof is 1024 bytes: the slot's secret, then its leaf's 31 siblings, which reveal no other secret. An empty range, a range past `2^31` and a slot outside the range return an error.
+
+`cacheToBytes()` encodes the key's cache, its range and cached layer (about `32 sqrt(R)` bytes, no secret), and `VrfKey.fromCacheBytes(seed, root, cache)` rebuilds the key from its seed and that cache without hashing the range, failing if the cache does not lead to `root`.
+
+## Build from source
+
+Needs Rust and [Zig](https://ziglang.org/) 0.15.2. From the repository root, on Linux x86_64:
+
+```sh
+rustup target add x86_64-unknown-linux-gnu
+rustup component add llvm-tools
+cargo install cargo-zigbuild --locked
+sh bindings/native/scripts/stage-static.sh x86_64-unknown-linux-gnu bindings/nim/native/x86_64-linux-gnu
+cd bindings/nim && nimble test
+```
+
+Other platforms stage `aarch64-unknown-linux-gnu` into `native/aarch64-linux-gnu`, `universal2-apple-darwin` into `native/universal-macos` (on macOS), and `x86_64-pc-windows-gnu` into `native/x86_64-windows-gnu`.
+
+Then build your program with `-d:leanPqNativeDir=DIR`, the absolute path of that directory.
+
+## License
+
+MIT or Apache-2.0, at your option.

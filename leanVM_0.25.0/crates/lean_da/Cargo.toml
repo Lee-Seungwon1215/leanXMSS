@@ -1,0 +1,19 @@
+[package]
+name = "lean_da"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+keccak256.workspace = true
+# The prover's additive NTT, the blobs' Reed-Solomon encoder.
+pcs.workspace = true
+primitives.workspace = true
+tracing.workspace = true
+verifier.workspace = true
+
+[dev-dependencies]
+rand.workspace = true

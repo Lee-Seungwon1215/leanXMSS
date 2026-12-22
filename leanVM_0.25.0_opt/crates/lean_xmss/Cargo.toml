@@ -1,0 +1,37 @@
+[package]
+name = "lean_xmss"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[features]
+metal-verify = ["metal-chains"]
+metal-chains = ["std", "dep:metal-runtime"]
+metal = ["std", "dep:metal-runtime"]
+metal-trial = ["metal"]
+metal-timings = ["metal"]
+m2-stages = ["std", "dep:tracing"]
+default = ["std"]
+std = ["keccak256/std"]
+
+[lints]
+workspace = true
+
+[dependencies]
+tracing = { workspace = true, optional = true }
+keccak256.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+metal-runtime = { path = "../metal-runtime", features = ["metal"], optional = true }
+
+[dev-dependencies]
+rand.workspace = true
+
+[[test]]
+name = "lean_xmss"
+path = "tests/lean_xmss/main.rs"
+required-features = ["std"]
+
+[[example]]
+name = "metal_xmss"
+required-features = ["metal-trial", "metal-timings", "metal-chains"]

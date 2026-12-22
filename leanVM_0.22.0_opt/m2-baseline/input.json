@@ -1,0 +1,11 @@
+{
+  "vote_seed": "0x0a repeated 32 bytes, overwrite bytes 0..7 with validator ID as u64 little-endian and byte 31 with 10. Prefix N distinct validators, zero-based.",
+  "vote_leaf": 0,
+  "vote_message": "01060b10151a1f24292e33383d42474c51565b60656a6f74797e83888d92979c",
+  "single": "Same seed scheme in domain 11, key ID = trial / 1024, leaf = trial % 1024. First eight message bytes = trial as u64 LE. Trial zero is warmup. Replays use the same message for a repeated key/leaf.",
+  "key_mode": "official pruned test key, range 0..=1023 inclusive",
+  "signature_bytes": 1556,
+  "log_inv_rate": 2,
+  "prover": "experimental",
+  "proof": "Core aggregation::aggregate for proving. Upper lean_pq::aggregate for independently timed aggregator, includes its own serial direct checks. Receiver decodes and verifies changed claims outside timing; native proof.verify on prepared claims and canonical proof is timed."
+}

@@ -1,0 +1,64 @@
+//! leanSPHINCS known answers, pinning the byte encodings against regressions.
+//!
+//! The known answer is `crates/lean_sphincs`'s: seed `37i + 11`, message `7i + 3`, both reduced mod 256,
+//! in `crates/lean_sphincs/.../known_answer.hex`: public key `PK.seed || PK.root`, then the signature.
+
+use lean_pq::sphincs::{PublicKey, SecretKey, Signature, SIGNATURE_LEN};
+use lean_pq::PUBLIC_KEY_LEN;
+
+const KNOWN_ANSWER: &str = "crates/lean_sphincs/tests/lean_sphincs/known_answer.hex";
+
+/// The known answer's seed: `37i + 11`.
+fn seed() -> [u8; 32] {
+    std::array::from_fn(|i| u8::try_from((37 * i + 11) % 256).unwrap())
+}
+
+/// The known answer's message: `7i + 3`.
+fn message() -> [u8; 40] {
+    std::array::from_fn(|i| u8::try_from((7 * i + 3) % 256).unwrap())
+}
+
+/// Reads a fixture, by its path from the repository root: a public key, then a signature, one hex
+/// line each.
+fn fixture(path: &str) -> ([u8; PUBLIC_KEY_LEN], [u8; SIGNATURE_LEN]) {
+    let path = format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut lines = text.split_whitespace().map(|line| {
+        (0..line.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&line[i..i + 2], 16).unwrap())
+            .collect::<Vec<u8>>()
+    });
+    let public_key = lines.next().unwrap().try_into().unwrap();
+    let signature = lines.next().unwrap().try_into().unwrap();
+    (public_key, signature)
+}
+
+#[test]
+fn reproduces_the_known_answer() {
+    let (public_key, signature) = fixture(KNOWN_ANSWER);
+    let key = SecretKey::from_seed(seed());
+
+    // The same seed grows the same public key, and signing is deterministic.
+    assert_eq!(key.public_key().to_bytes(), public_key);
+    assert_eq!(key.sign(&message()).to_bytes(), signature);
+
+    // The vector verifies on its own, decoded from bytes.
+    let public_key = PublicKey::from_bytes(&public_key).unwrap();
+    let signature = Signature::from_bytes(&signature).unwrap();
+    public_key.verify(&message(), &signature).unwrap();
+}
+
+#[test]
+fn rejects_a_key_with_its_halves_swapped() {
+    let (public_key, signature) = fixture(KNOWN_ANSWER);
+
+    // Mutation: PK.root || PK.seed, the two halves swapped.
+    let mut swapped = [0; PUBLIC_KEY_LEN];
+    swapped[..20].copy_from_slice(&public_key[20..]);
+    swapped[20..].copy_from_slice(&public_key[..20]);
+
+    let swapped = PublicKey::from_bytes(&swapped).unwrap();
+    let signature = Signature::from_bytes(&signature).unwrap();
+    assert!(swapped.verify(&message(), &signature).is_err());
+}

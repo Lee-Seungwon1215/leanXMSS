@@ -1,0 +1,34 @@
+[workspace]
+# Its own workspace, excluded from the root one: the root workspace's `cargo testall`, `clippyall`,
+# `docall` and `fmt --all` never build the bindings.
+members = [
+    "proved_build",
+    "proved_sphincs",
+    "proved_vm",
+    "python",
+    "native",
+    "node",
+    "rust",
+]
+resolver = "2"
+
+[workspace.package]
+# The release version of every binding; release-please updates it.
+version = "0.26.0"
+
+[workspace.dependencies]
+lean_vm = { path = "../crates/lean_vm" }
+aggregation = { path = "../crates/aggregation" }
+allocator = { path = "../crates/allocator", features = ["library"] }
+lean_xmss = { path = "../crates/lean_xmss" }
+lean_sphincs = { path = "../crates/lean_sphincs" }
+lean_vrf = { path = "../crates/lean_vrf" }
+lean-pq = { path = "rust" }
+proved-build = { path = "proved_build" }
+proved-sphincs = { path = "proved_sphincs" }
+proved-vm = { path = "proved_vm" }
+native_vm = { package = "leanvm-native-vm", path = "../formal/Bridge/rustc_vm/vm" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

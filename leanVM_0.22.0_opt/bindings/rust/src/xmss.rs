@@ -1,0 +1,308 @@
+//! leanXMSS: a synchronized many-time hash-based signature.
+//!
+//! It instantiates the generalized XMSS of Drake, Khovratovich, Kudinov and Wagner.
+//!
+//! - Paper: "Hash-Based Multi-Signatures for Post-Quantum Ethereum".
+//! - Venue: IACR Communications in Cryptology 2(1), 2025.
+//! - Normative source: the leanXMSS specification, `doc/lean_xmss/`.
+//!
+//! ```text
+//!     hash         Keccak-256, truncated to n = 16 bytes
+//!     one-time     WOTS+C: w = 2, v = 64 chains, digit sum T = 133
+//!     tree         one XMSS tree of height 32, each leaf signing one message
+//!     lifetime     2^32 leaf indices
+//!     verify       100 Keccak permutations
+//! ```
+//!
+//! A leaf index plays the paper's epoch.
+//!
+//! Strong unforgeability (Theorem 1) holds only while each leaf index signs one message.
+//!
+//! A second message at the same leaf index exposes chain values that let anyone forge there.
+
+use std::fmt;
+use std::ops::RangeInclusive;
+
+use lean_xmss::{
+    key_gen, sign as xmss_sign, verify as xmss_verify, LeafIndex as UpstreamLeafIndex,
+    LeanXmssExpandedSecretKey, LeanXmssPublicKey, LeanXmssSignature,
+    SecretKey as UpstreamSecretKey, LOG_LIFETIME as UPSTREAM_LOG_LIFETIME, PUB_KEY_SIZE,
+    SECRET_KEY_LEN as UPSTREAM_SECRET_KEY_LEN, SIG_SIZE,
+};
+
+use crate::{Encoding, Error, Message, PUBLIC_KEY_LEN};
+
+/// Byte length of a seed, the whole secret material of a key.
+pub const SEED_LEN: usize = 32;
+
+/// Byte length of an encoded secret key, which is its seed.
+pub const SECRET_KEY_LEN: usize = SEED_LEN;
+
+/// Byte length of an encoded signature.
+///
+/// ```text
+///     leaf index       4
+///     randomizer      16
+///     chain values  1024 = 64 * 16
+///     path           512 = 32 * 16
+///     total         1556
+/// ```
+pub const SIGNATURE_LEN: usize = 1556;
+
+/// Position of the one-time key a signature uses: a leaf of the tree.
+pub type LeafIndex = u32;
+
+/// The seed a key is derived from.
+pub type Seed = [u8; SEED_LEN];
+
+/// Height of the tree: a key signs at `2^LOG_LIFETIME` leaf indices, every `LeafIndex` from 0 to
+/// `LeafIndex::MAX`.
+pub const LOG_LIFETIME: usize = 32;
+
+// The sizes and types above are `lean_xmss`'s.
+const _: () = assert!(SEED_LEN == UPSTREAM_SECRET_KEY_LEN);
+const _: () = assert!(SIGNATURE_LEN == SIG_SIZE);
+const _: () = assert!(PUBLIC_KEY_LEN == PUB_KEY_SIZE);
+const _: () = assert!(LOG_LIFETIME == UPSTREAM_LOG_LIFETIME);
+const _: () = assert!(LOG_LIFETIME == LeafIndex::BITS as usize);
+const _: fn(UpstreamLeafIndex) -> LeafIndex = |index| index;
+const _: fn(UpstreamSecretKey) -> Seed = |seed| seed;
+
+/// A leanXMSS public key: a Merkle root and its public parameter.
+///
+/// Keys order by their encoded bytes, the order aggregate claims are sorted in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct PublicKey(pub(crate) LeanXmssPublicKey);
+
+impl PublicKey {
+    /// Decodes a public key.
+    ///
+    /// Every 32-byte string is a well-formed key.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the input is not 32 bytes long.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
+        let array = bytes.try_into().map_err(|_| Error::InvalidLength {
+            encoding: Encoding::XmssPublicKey,
+            expected: PUBLIC_KEY_LEN,
+            actual: bytes.len(),
+        })?;
+        Ok(Self(LeanXmssPublicKey::from_bytes(array)))
+    }
+
+    /// Encodes the key as its root followed by its public parameter.
+    #[must_use]
+    pub fn to_bytes(&self) -> [u8; PUBLIC_KEY_LEN] {
+        self.0.to_bytes()
+    }
+
+    /// Checks a signature of a message under this key.
+    ///
+    /// The leaf index travels inside the signature.
+    ///
+    /// # Errors
+    ///
+    /// Fails, naming the leaf index, when the signature does not verify.
+    pub fn verify(&self, message: &Message, signature: &Signature) -> Result<(), Error> {
+        if xmss_verify(&self.0, message, &signature.0) {
+            Ok(())
+        } else {
+            Err(Error::XmssVerify {
+                leaf_index: signature.leaf_index(),
+            })
+        }
+    }
+}
+
+/// A leanXMSS secret key.
+///
+/// - Building it is slow ([`Self::generate`]): build it once and keep its cache.
+/// - It keeps the upper levels of its tree: about 128 MiB for the specification's key.
+/// - The key holds no record of used leaf indices: the caller must keep one.
+///
+/// Its memory is not zeroized on drop.
+pub struct SecretKey {
+    /// The seed, all of the key.
+    seed: Seed,
+    /// The tree derived from the seed, which makes signing fast.
+    expanded: LeanXmssExpandedSecretKey,
+}
+
+impl SecretKey {
+    /// Generates a key from the operating system's randomness.
+    ///
+    /// It hashes all `2^32` one-time keys, about `233 * 2^32` Keccak permutations: keep the key's
+    /// cache ([`Self::cache_to_bytes`]), which [`Self::from_cache_bytes`] loads in place of
+    /// building it.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the operating system cannot supply randomness.
+    #[must_use]
+    pub fn generate() -> Self {
+        Self::from_seed(crate::random_seed())
+    }
+
+    /// Derives a key from its seed, deterministically, as slowly as [`Self::generate`].
+    ///
+    /// The seed is the whole secret: never derive a second key from it.
+    #[must_use]
+    pub fn from_seed(seed: Seed) -> Self {
+        // Key generation also returns the public key, which the expanded key already holds.
+        let (expanded, _) = key_gen(&seed);
+        Self { seed, expanded }
+    }
+
+    /// Derives a key over `leaf_indices` only, for testnets and custom setups: its public key is
+    /// not the specification's, so keep the range with the seed. Building it hashes every one-time
+    /// key of the range once.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the range is empty.
+    pub fn pruned(seed: Seed, leaf_indices: RangeInclusive<LeafIndex>) -> Result<Self, Error> {
+        let (first, last) = (*leaf_indices.start(), *leaf_indices.end());
+        let expanded = LeanXmssExpandedSecretKey::pruned(&seed, leaf_indices)
+            .ok_or(Error::InvalidXmssRange { first, last })?;
+        Ok(Self { seed, expanded })
+    }
+
+    /// Decodes a key from its 32-byte seed, as slowly as [`Self::generate`].
+    ///
+    /// The bytes of [`Self::to_bytes`] are the seed alone, so this builds the specification's key:
+    /// a pruned key is restored by [`Self::pruned`] with its range, or from its cache.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the input is not 32 bytes long.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
+        let seed = bytes.try_into().map_err(|_| Error::InvalidLength {
+            encoding: Encoding::XmssSecretKey,
+            expected: SECRET_KEY_LEN,
+            actual: bytes.len(),
+        })?;
+        Ok(Self::from_seed(seed))
+    }
+
+    /// Encodes the key as its seed.
+    ///
+    /// The bytes are secret key material.
+    #[must_use]
+    pub fn to_bytes(&self) -> [u8; SECRET_KEY_LEN] {
+        self.seed
+    }
+
+    /// Encodes the key's cache: its range, then the lowest level of its tree it stores, 64 MiB
+    /// for the specification's key.
+    ///
+    /// The bytes hold no secret. [`Self::from_cache_bytes`] loads them in place of building
+    /// the tree again.
+    #[must_use]
+    pub fn cache_to_bytes(&self) -> Vec<u8> {
+        self.expanded.cache_to_bytes()
+    }
+
+    /// Loads a key, pruned or not, from its seed, its public key and the bytes of
+    /// [`Self::cache_to_bytes`], building no tree.
+    ///
+    /// The cache is checked against the public key, cheaply: a loaded key signs exactly as a
+    /// built one, whatever the bytes' source.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the bytes are not this key's tree cache.
+    pub fn from_cache_bytes(
+        seed: Seed,
+        public_key: &PublicKey,
+        cache: &[u8],
+    ) -> Result<Self, Error> {
+        let expanded = LeanXmssExpandedSecretKey::from_cache_bytes(&seed, &public_key.0, cache)
+            .ok_or(Error::InvalidXmssCache)?;
+        Ok(Self { seed, expanded })
+    }
+
+    /// Returns the key's public key.
+    #[must_use]
+    pub fn public_key(&self) -> PublicKey {
+        PublicKey(self.expanded.public_key())
+    }
+
+    /// The leaf indices the key signs at: every one unless [`pruned`](Self::pruned).
+    #[must_use]
+    pub fn leaf_indices(&self) -> RangeInclusive<LeafIndex> {
+        self.expanded.leaf_indices()
+    }
+
+    /// Signs a message at a leaf index.
+    ///
+    /// Never sign two different messages at the same leaf index.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the leaf index is outside the key's range.
+    ///
+    /// # Panics
+    ///
+    /// Panics when none of `2^32` randomizers gives an admissible encoding, which happens with
+    /// probability below `exp(-2^14)`.
+    pub fn sign(&self, message: &Message, leaf_index: LeafIndex) -> Result<Signature, Error> {
+        // The scheme's `sign` panics there.
+        if !self.leaf_indices().contains(&leaf_index) {
+            return Err(Error::XmssLeafIndex { leaf_index });
+        }
+        Ok(Signature(xmss_sign(&self.expanded, message, leaf_index)))
+    }
+}
+
+impl fmt::Debug for SecretKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Only public data: the seed must never reach a log.
+        f.debug_struct("SecretKey")
+            .field("public_key", &self.public_key())
+            .finish_non_exhaustive()
+    }
+}
+
+/// A leanXMSS signature: its leaf index, a one-time signature and the leaf's path.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Signature(pub(crate) LeanXmssSignature);
+
+impl Signature {
+    /// Decodes a signature.
+    ///
+    /// Every 1556-byte string decodes, and re-encodes to the same bytes.
+    ///
+    /// # Errors
+    ///
+    /// Fails when the input is not 1556 bytes long.
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
+        let array = bytes.try_into().map_err(|_| Error::InvalidLength {
+            encoding: Encoding::XmssSignature,
+            expected: SIGNATURE_LEN,
+            actual: bytes.len(),
+        })?;
+        Ok(Self(LeanXmssSignature::from_bytes(array)))
+    }
+
+    /// Encodes the signature.
+    #[must_use]
+    pub fn to_bytes(&self) -> [u8; SIGNATURE_LEN] {
+        self.0.to_bytes()
+    }
+
+    /// Returns the leaf index the signature was made at.
+    #[must_use]
+    pub fn leaf_index(&self) -> LeafIndex {
+        self.0.leaf_index()
+    }
+}
+
+impl fmt::Debug for Signature {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // 1556 bytes would drown a log line: the leaf index identifies it.
+        f.debug_struct("Signature")
+            .field("leaf_index", &self.leaf_index())
+            .finish_non_exhaustive()
+    }
+}

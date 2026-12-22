@@ -1,0 +1,284 @@
+//! Batched WOTS public leaves for the signing authentication path on Apple GPUs.
+#[cfg(feature = "metal-timings")]
+use std::cell::Cell;
+use std::cell::RefCell;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use metal_runtime::{Buffer, BufferBinding, Dispatch, GpuTimes, Kernel, MTLBuffer, MTLSize, MetalRuntime};
+
+use crate::{Digest, LeafIndex, PublicParam, SchemeSeed, V, tree::CACHED_LEVEL};
+
+const SOURCE: &str = include_str!("metal_wots/wots.metal");
+const CAPACITY: usize = 1 << CACHED_LEVEL;
+const PAIRS: usize = V / 2;
+/// All variants with a separate final hash use this group size for it.
+pub const FINAL_GROUP: usize = 32;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Variant {
+    Fused,
+    Two,
+    Four,
+}
+
+impl Variant {
+    fn names(self) -> &'static [&'static str] {
+        match self {
+            Self::Fused => &["wots_fused"],
+            Self::Two => &["wots_chains", "wots_finish"],
+            Self::Four => &["wots_first", "wots_second", "wots_third", "wots_finish"],
+        }
+    }
+}
+
+pub struct PipelineInfo {
+    pub name: &'static str,
+    pub width: usize,
+    pub max_threads: usize,
+    pub setup: Duration,
+}
+
+pub struct Preparation {
+    pub device: String,
+    pub pipelines: Vec<PipelineInfo>,
+    pub buffer_setup: Duration,
+}
+
+struct Context {
+    variant: Variant,
+    group: usize,
+    kernels: Vec<Arc<Kernel>>,
+    params: Buffer,
+    result: Buffer,
+    ends: Option<Buffer>,
+}
+
+#[cfg(feature = "metal-timings")]
+#[derive(Clone, Copy)]
+pub struct Sample {
+    pub calls: usize,
+    pub host: Duration,
+    pub gpu: GpuTimes,
+    pub first: LeafIndex,
+    pub count: usize,
+}
+
+thread_local! {
+    // Each signing thread owns its writable buffers. The queue and immutable pipelines are process-wide.
+    static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) };
+    #[cfg(feature = "metal-timings")]
+    static SAMPLE: Cell<Option<Sample>> = const { Cell::new(None) };
+}
+
+#[cfg(feature = "metal-trial")]
+thread_local! {
+    static CPU_LEAVES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Select the CPU authentication-path implementation on this signing thread.
+#[cfg(feature = "metal-trial")]
+pub fn use_cpu(enabled: bool) {
+    CPU_LEAVES.set(enabled);
+}
+
+fn extent(width: usize) -> MTLSize {
+    MTLSize {
+        width,
+        height: 1,
+        depth: 1,
+    }
+}
+
+impl Context {
+    fn new(variant: Variant, group: usize) -> Result<(Self, Preparation), String> {
+        if !matches!(group, 32 | 64 | 128) {
+            return Err(format!("unsupported WOTS chain group size {group}"));
+        }
+        let runtime = MetalRuntime::global()?;
+        let mut kernels = Vec::new();
+        let mut pipelines = Vec::new();
+        for &name in variant.names() {
+            let start = Instant::now();
+            let kernel = runtime.load_kernel(SOURCE, name)?;
+            let setup = start.elapsed();
+            let width = kernel.thread_execution_width();
+            let max_threads = kernel.max_threads_per_group();
+            let used = if name == "wots_finish" { FINAL_GROUP } else { group };
+            if used > max_threads {
+                return Err(format!("{name}: requested {used} threads, limit {max_threads}"));
+            }
+            pipelines.push(PipelineInfo {
+                name,
+                width,
+                max_threads,
+                setup,
+            });
+            kernels.push(kernel);
+        }
+        let start = Instant::now();
+        let params = runtime.shared_buffer(56)?;
+        let result = runtime.shared_buffer(CAPACITY * size_of::<Digest>())?;
+        let ends = if variant == Variant::Fused {
+            None
+        } else {
+            Some(runtime.private_buffer(CAPACITY * V * size_of::<Digest>())?)
+        };
+        let buffer_setup = start.elapsed();
+        Ok((
+            Self {
+                variant,
+                group,
+                kernels,
+                params,
+                result,
+                ends,
+            },
+            Preparation {
+                device: runtime.device_name(),
+                pipelines,
+                buffer_setup,
+            },
+        ))
+    }
+
+    fn leaves(
+        &self,
+        pp: &PublicParam,
+        seed: &SchemeSeed,
+        first: LeafIndex,
+        n: usize,
+    ) -> Result<(Vec<Digest>, GpuTimes), String> {
+        if !(1..=CAPACITY).contains(&n) || first.checked_add((n - 1) as u32).is_none() {
+            return Err(format!("invalid WOTS subtree first={first} count={n}"));
+        }
+        let mut input = [0u8; 56];
+        input[..16].copy_from_slice(pp);
+        input[16..48].copy_from_slice(seed.as_bytes());
+        input[48..52].copy_from_slice(&first.to_le_bytes());
+        input[52..].copy_from_slice(&(n as u32).to_le_bytes());
+        // SAFETY: the thread exclusively owns this reusable 56-byte buffer and completed its previous command.
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                input.as_ptr(),
+                self.params.contents().cast::<u8>().as_ptr(),
+                input.len(),
+            )
+        };
+
+        let buffer = |index, buffer| BufferBinding {
+            index,
+            buffer,
+            offset: 0,
+        };
+        let intermediate = self.ends.as_ref().unwrap_or(&self.result);
+        let chain_args = [buffer(0, &self.params), buffer(1, intermediate)];
+        let leaf_args = [
+            buffer(0, &self.params),
+            buffer(1, intermediate),
+            buffer(2, &self.result),
+        ];
+        let chain_grid = (n * PAIRS).next_multiple_of(self.group);
+        let passes: Vec<_> = self
+            .kernels
+            .iter()
+            .enumerate()
+            .map(|(i, kernel)| {
+                let finish = self.variant != Variant::Fused && i + 1 == self.kernels.len();
+                Dispatch {
+                    kernel,
+                    bindings: if finish { &leaf_args } else { &chain_args },
+                    grid: extent(if finish {
+                        n.next_multiple_of(FINAL_GROUP)
+                    } else {
+                        chain_grid
+                    }),
+                    group: extent(if finish { FINAL_GROUP } else { self.group }),
+                    threadgroup_bytes: if self.variant == Variant::Fused {
+                        self.group * 2 * size_of::<Digest>()
+                    } else {
+                        0
+                    },
+                }
+            })
+            .collect();
+        // SAFETY: each valid pair owns two consecutive endpoints. Inactive rows are masked; shader barriers
+        // precede cross-thread reads. Passes are serial and we read the shared result only after completion.
+        let gpu = unsafe { metal_runtime::submit(&passes) }?;
+        // SAFETY: the command wrote exactly n initialized 16-byte digests in leaf order into this CPU-visible buffer.
+        let leaves =
+            unsafe { std::slice::from_raw_parts(self.result.contents().cast::<Digest>().as_ptr(), n) }.to_vec();
+        Ok((leaves, gpu))
+    }
+}
+
+/// Configures the current signing thread and preallocates its subtree buffers.
+///
+/// # Errors
+/// Returns the original device, shader, pipeline, buffer or group-size error.
+pub fn prepare(variant: Variant, group: usize) -> Result<Preparation, String> {
+    let (context, info) = Context::new(variant, group)?;
+    CONTEXT.set(Some(context));
+    Ok(info)
+}
+
+// Explicit preparation can select a different configuration for this signing thread.
+const DEFAULT: (Variant, usize) = (Variant::Two, 32);
+
+pub(crate) fn sign_leaves(pp: &PublicParam, seed: &SchemeSeed, first: LeafIndex, n: usize) -> Vec<Digest> {
+    #[cfg(feature = "metal-trial")]
+    if CPU_LEAVES.get() {
+        return crate::wots::wots_public_leaves(pp, seed, first, n);
+    }
+    #[cfg(feature = "metal-timings")]
+    let entry = Instant::now();
+    let (leaves, _gpu) = CONTEXT
+        .with_borrow_mut(|slot| -> Result<_, String> {
+            if slot.is_none() {
+                *slot = Some(Context::new(DEFAULT.0, DEFAULT.1)?.0);
+            }
+            slot.as_ref().unwrap().leaves(pp, seed, first, n)
+        })
+        .unwrap_or_else(|error| panic!("Metal signing authentication path: {error}"));
+    #[cfg(feature = "metal-timings")]
+    {
+        let host = entry.elapsed();
+        let calls = 1 + SAMPLE.get().map_or(0, |s| s.calls);
+        SAMPLE.set(Some(Sample {
+            calls,
+            host,
+            gpu: _gpu,
+            first,
+            count: n,
+        }));
+    }
+    leaves
+}
+
+#[cfg(feature = "metal-timings")]
+pub fn take_sample() -> Option<Sample> {
+    SAMPLE.take()
+}
+
+/// Checks each GPU leaf against the batched CPU implementation.
+///
+/// # Errors
+/// Identifies the first incorrect leaf or a missing Metal configuration.
+#[cfg(feature = "metal-timings")]
+pub fn check_leaves(pp: &PublicParam, seed: &SchemeSeed, first: LeafIndex, n: usize) -> Result<(), String> {
+    let (got, _) = CONTEXT.with_borrow(|slot| {
+        slot.as_ref()
+            .ok_or("Metal signing thread is not configured")?
+            .leaves(pp, seed, first, n)
+    })?;
+    let expected = crate::wots::wots_public_leaves(pp, seed, first, n);
+    match got.iter().zip(&expected).position(|(a, b)| a != b) {
+        Some(i) => Err(format!(
+            "Metal WOTS leaf {} differs: GPU {:02x?}, CPU {:02x?}",
+            first + i as u32,
+            got[i],
+            expected[i]
+        )),
+        None => Ok(()),
+    }
+}

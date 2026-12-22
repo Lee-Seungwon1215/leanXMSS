@@ -1,0 +1,16 @@
+[package]
+name = "m2-chain-measure"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+lean_xmss = { path = "../../crates/lean_xmss", features = ["metal-chains"] }
+allocator = { path = "../../crates/allocator" }
+keccak256 = { path = "../../crates/keccak256" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

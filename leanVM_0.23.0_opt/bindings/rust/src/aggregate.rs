@@ -1,0 +1,389 @@
+//! Recursive aggregation of leanXMSS and leanSPHINCS signatures into one leanVM proof.
+//!
+//! It is the argument-based multi-signature of Drake, Khovratovich, Kudinov and Wagner.
+//!
+//! - Paper: "Hash-Based Multi-Signatures for Post-Quantum Ethereum", IACR Communications in Cryptology 2(1), 2025.
+//! - Construction 4: an aggregate is a succinct argument of knowledge of every signature.
+//! - Theorem 2: it is as unforgeable as the signatures, given adaptive knowledge soundness.
+//!
+//! An encoded aggregate is the proof alone: the claims travel separately, and a receiver checks
+//! the proof against the claims it expects.
+
+use std::fmt;
+use std::mem::MaybeUninit;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::Sender;
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::thread::JoinHandle;
+
+pub use lean_vm::PROTOCOL_VERSION;
+use lean_vm::{AggregateClaims, AggregateProof, OutputClaims, MAX_RECURSIONS};
+
+use crate::{sphincs, xmss, Error, Message};
+
+/// The most children one aggregation recurses over.
+pub const MAX_CHILDREN: usize = MAX_RECURSIONS;
+
+/// Exponent of the proof's Reed-Solomon code rate, `rho = 2^-2 = 1/4`: a larger one gives a smaller
+/// proof but slower proving.
+const LOG_INV_RATE: usize = 2;
+
+/// The pool's thread count, once it runs.
+static POOL: OnceLock<usize> = OnceLock::new();
+
+/// How long memory stays after the last aggregation, one Ethereum slot: an aggregation in that time
+/// reuses it.
+#[cfg(unix)]
+const KEEP: std::time::Duration = std::time::Duration::from_secs(12);
+
+/// Lets one aggregation or warm-up run at a time, and holds the release that follows the last
+/// aggregation.
+static MEMORY: Mutex<Option<Release>> = Mutex::new(None);
+
+/// A release that waits [`KEEP`], unless dropping `cancel` cancels it.
+struct Release {
+    thread: JoinHandle<()>,
+    cancel: Sender<()>,
+}
+
+/// Locks [`MEMORY`], after cancelling the pending release, or waiting for it to end if it already
+/// runs.
+fn memory() -> MutexGuard<'static, Option<Release>> {
+    let mut memory = lock(&MEMORY);
+    if let Some(Release { thread, cancel }) = memory.take() {
+        drop(cancel);
+        let _ = thread.join();
+    }
+    memory
+}
+
+/// The process that started the pool, and the one building the guest (`BUILT` once built), each
+/// set before it starts: a child forked since inherits their state but not the threads running them.
+static POOL_OWNER: AtomicU32 = AtomicU32::new(0);
+static GUEST_OWNER: AtomicU32 = AtomicU32::new(0);
+const BUILT: u32 = u32::MAX;
+
+/// Starts the prover pool with `threads` threads (0: one per physical core) and builds the aggregation
+/// guest, once per process.
+///
+/// # Errors
+///
+/// - Fails when `threads` exceeds the machine's parallelism.
+/// - Fails when the pool already runs with another thread count.
+/// - Fails in a process forked while or after its parent started the pool.
+pub fn setup(threads: usize) -> Result<(), Error> {
+    let max = std::thread::available_parallelism().map_or(1, usize::from);
+    if threads > max {
+        return Err(Error::TooManyThreads { threads, max });
+    }
+    let running = start(threads)?;
+    if running != threads {
+        return Err(Error::SetupThreads { running, threads });
+    }
+    Ok(())
+}
+
+/// When `on`, lower peak memory, slower proving. Off by default.
+pub fn set_low_memory(on: bool) {
+    lean_vm::set_low_memory(on);
+}
+
+/// Prepares `bytes` of memory so that the next aggregation runs faster. The memory stays until 12
+/// seconds after that aggregation ends. Call [`setup`] first to choose the thread count. Does
+/// nothing on Windows.
+///
+/// # Errors
+///
+/// Fails when `bytes` is too large to reserve, or in a process forked after the prover started.
+pub fn warm_memory(bytes: usize) -> Result<(), Error> {
+    if cfg!(not(unix)) {
+        return Ok(());
+    }
+    start(0)?;
+    let _memory = memory();
+    touch(bytes)
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Writes one byte per 4 KiB page of a `bytes` buffer, on the prover's threads, then frees it.
+fn touch(bytes: usize) -> Result<(), Error> {
+    let mut buffer: Vec<u8> = Vec::new();
+    buffer
+        .try_reserve_exact(bytes)
+        .map_err(|_| Error::WarmMemory { bytes })?;
+    // Left uninitialized: zeroing it would write it all on one thread.
+    let chunks: Vec<Mutex<&mut [MaybeUninit<u8>]>> = buffer.spare_capacity_mut()[..bytes]
+        .chunks_mut(2 << 20)
+        .map(Mutex::new)
+        .collect();
+    lean_vm::__map_collect(chunks.len(), |i| {
+        for page in lock(&chunks[i]).chunks_mut(4096) {
+            page[0] = MaybeUninit::new(0);
+        }
+    });
+    // Keeps the compiler from dropping the writes.
+    std::hint::black_box(&chunks);
+    Ok(())
+}
+
+/// Holds [`MEMORY`] during an aggregation, and starts the release when it ends, even on failure.
+struct Proving(MutexGuard<'static, Option<Release>>);
+
+impl Drop for Proving {
+    fn drop(&mut self) {
+        *self.0 = release_later();
+    }
+}
+
+/// Returns freed memory to the kernel [`KEEP`] from now, on another thread, unless cancelled.
+#[cfg(unix)]
+fn release_later() -> Option<Release> {
+    let (cancel, cancelled) = std::sync::mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("lean-pq-release".to_owned())
+        .spawn(move || {
+            if cancelled.recv_timeout(KEEP) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+                allocator::release();
+            }
+        });
+    spawned
+        .map(|thread| Release { thread, cancel })
+        .inspect_err(|_| allocator::release())
+        .ok()
+}
+
+/// Windows keeps the system allocator.
+#[cfg(not(unix))]
+fn release_later() -> Option<Release> {
+    None
+}
+
+fn start(threads: usize) -> Result<usize, Error> {
+    claim(&POOL_OWNER)?;
+    build_guest()?;
+    Ok(*POOL.get_or_init(|| {
+        lean_vm::setup(threads);
+        threads
+    }))
+}
+
+/// Builds the aggregation guest, which decoding, verifying and proving read, unless another process is building it.
+fn build_guest() -> Result<(), Error> {
+    claim(&GUEST_OWNER)?;
+    aggregation::unified_guest();
+    GUEST_OWNER.store(BUILT, Ordering::Release);
+    Ok(())
+}
+
+/// Fails in a process forked from the one that claimed `owner`.
+fn unclaimed_or_ours(owner: &AtomicU32) -> Result<(), Error> {
+    match owner.load(Ordering::Acquire) {
+        0 | BUILT => Ok(()),
+        pid if pid == std::process::id() => Ok(()),
+        _ => Err(Error::ForkedAfterSetup),
+    }
+}
+
+fn claim(owner: &AtomicU32) -> Result<(), Error> {
+    let pid = std::process::id();
+    match owner.compare_exchange(0, pid, Ordering::AcqRel, Ordering::Acquire) {
+        Err(other) if other != pid && other != BUILT => Err(Error::ForkedAfterSetup),
+        _ => Ok(()),
+    }
+}
+
+/// Proves raw signatures and child aggregates together as one aggregate.
+///
+/// ```text
+///     claims(result) = claims(children) + claims(raw inputs)
+///                      sorted, one entry per (public key, message)
+/// ```
+///
+/// - Raw signatures are verified first, so a bad one is named by its index.
+/// - The proof re-verifies each child.
+/// - Proofs run one at a time per process.
+///
+/// # Errors
+///
+/// - Fails when more than 16 children are given.
+/// - Fails when a raw signature does not verify, naming its list and index.
+/// - Fails when the prover rejects the input, for example when it is empty.
+/// - Fails in a process forked while or after its parent started the pool.
+pub fn aggregate(
+    children: &[&Aggregate],
+    xmss: &[(xmss::PublicKey, Message, xmss::Signature)],
+    sphincs: &[(sphincs::PublicKey, Message, sphincs::Signature)],
+) -> Result<Aggregate, Error> {
+    prove(children, xmss, sphincs, None)
+}
+
+/// [`aggregate`], but the result proves exactly these claims, in any order, a repeat counting once. Raw signatures
+/// whose claims it drops are still verified and proven.
+///
+/// # Errors
+///
+/// As [`aggregate`]'s, and the prover rejects no claims, or a claim the inputs do not cover.
+pub fn aggregate_only(
+    children: &[&Aggregate],
+    xmss: &[(xmss::PublicKey, Message, xmss::Signature)],
+    sphincs: &[(sphincs::PublicKey, Message, sphincs::Signature)],
+    xmss_claims: &[(xmss::PublicKey, Message)],
+    sphincs_claims: &[(sphincs::PublicKey, Message)],
+) -> Result<Aggregate, Error> {
+    prove(
+        children,
+        xmss,
+        sphincs,
+        Some(&statement(xmss_claims, sphincs_claims)),
+    )
+}
+
+fn prove(
+    children: &[&Aggregate],
+    xmss: &[(xmss::PublicKey, Message, xmss::Signature)],
+    sphincs: &[(sphincs::PublicKey, Message, sphincs::Signature)],
+    only: Option<&AggregateClaims>,
+) -> Result<Aggregate, Error> {
+    // A forked child fails before verifying anything; `start` claims the pool once the inputs pass.
+    unclaimed_or_ours(&POOL_OWNER)?;
+    if children.len() > MAX_CHILDREN {
+        return Err(Error::TooManyChildren {
+            count: children.len(),
+            max: MAX_CHILDREN,
+        });
+    }
+    // An invalid signature would otherwise surface as a failed proof; checking first names it.
+    for (index, (public_key, message, signature)) in xmss.iter().enumerate() {
+        public_key
+            .verify(message, signature)
+            .map_err(|_| Error::InvalidXmssInput {
+                index,
+                leaf_index: signature.leaf_index(),
+            })?;
+    }
+    for (index, (public_key, message, signature)) in sphincs.iter().enumerate() {
+        public_key
+            .verify(message, signature)
+            .map_err(|_| Error::InvalidSphincsInput { index })?;
+    }
+    let children: Vec<_> = children
+        .iter()
+        .map(|child| (child.claims.clone(), child.proof.clone()))
+        .collect();
+    let xmss: Vec<_> = xmss
+        .iter()
+        .map(|(public_key, message, signature)| (public_key.0, *message, signature.0.clone()))
+        .collect();
+    let sphincs: Vec<_> = sphincs
+        .iter()
+        .map(|(public_key, message, signature)| (public_key.0, *message, signature.0.clone()))
+        .collect();
+    start(0)?;
+    let output = only.map_or(OutputClaims::All, OutputClaims::Only);
+    let _proving = Proving(memory());
+    // No DA blobs.
+    let (claims, proof) = lean_vm::aggregate(&children, xmss, sphincs, None, output, LOG_INV_RATE)
+        .map_err(|reason| Error::Aggregation {
+            reason: reason.to_string(),
+        })?;
+    Ok(Aggregate { claims, proof })
+}
+
+/// A verified recursive proof that each listed public key signed its message.
+///
+/// - Every value was either proven here or decoded and verified against the claims it lists.
+/// - A claim names a public key and a message, never the leaf index used.
+/// - Its encoding is the proof alone: send the claims alongside, or let the receiver rebuild them.
+#[derive(Clone)]
+pub struct Aggregate {
+    claims: AggregateClaims,
+    proof: AggregateProof,
+}
+
+impl Aggregate {
+    /// Verifies that a proof proves exactly these claims, and returns it as an aggregate.
+    ///
+    /// The claims may come in any order, and a repeated claim counts once.
+    ///
+    /// # Errors
+    ///
+    /// - Fails when the bytes are not a proof of exactly these claims.
+    /// - Fails in a process forked while its parent was building the aggregation guest.
+    pub fn from_bytes(
+        bytes: &[u8],
+        xmss_claims: &[(xmss::PublicKey, Message)],
+        sphincs_claims: &[(sphincs::PublicKey, Message)],
+    ) -> Result<Self, Error> {
+        build_guest()?;
+        let proof = AggregateProof::from_bytes(bytes).ok_or(Error::MalformedAggregate)?;
+        let claims = statement(xmss_claims, sphincs_claims);
+        if !proof.verify(&claims) {
+            return Err(Error::AggregateRejected);
+        }
+        Ok(Self { claims, proof })
+    }
+
+    /// Encodes the proof, without its claims.
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.proof.to_bytes()
+    }
+
+    /// Returns the proven leanXMSS claims, strictly sorted by public key then message.
+    #[must_use]
+    pub fn xmss_claims(&self) -> Vec<(xmss::PublicKey, Message)> {
+        self.claims
+            .lean_xmss
+            .iter()
+            .map(|&(key, message)| (xmss::PublicKey(key), message))
+            .collect()
+    }
+
+    /// Returns the proven leanSPHINCS claims, strictly sorted by public key then message.
+    #[must_use]
+    pub fn sphincs_claims(&self) -> Vec<(sphincs::PublicKey, Message)> {
+        self.claims
+            .lean_sphincs
+            .iter()
+            .map(|&(key, message)| (sphincs::PublicKey(key), message))
+            .collect()
+    }
+}
+
+impl fmt::Debug for Aggregate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Claim counts identify an aggregate in a log.
+        // The proof bytes would drown it.
+        f.debug_struct("Aggregate")
+            .field("xmss_claims", &self.claims.lean_xmss.len())
+            .field("sphincs_claims", &self.claims.lean_sphincs.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// The statement proving exactly these claims: each list strictly sorted, as a proof lists them.
+fn statement(
+    xmss_claims: &[(xmss::PublicKey, Message)],
+    sphincs_claims: &[(sphincs::PublicKey, Message)],
+) -> AggregateClaims {
+    AggregateClaims {
+        lean_xmss: sorted_claims(xmss_claims.iter().map(|(key, message)| (key.0, *message))),
+        lean_sphincs: sorted_claims(
+            sphincs_claims
+                .iter()
+                .map(|(key, message)| (key.0, *message)),
+        ),
+        // These bindings neither make nor accept leanDA blob commitments.
+        da_commitment: None,
+    }
+}
+
+fn sorted_claims<K: Ord>(claims: impl Iterator<Item = (K, Message)>) -> Vec<(K, Message)> {
+    let mut claims: Vec<_> = claims.collect();
+    claims.sort_unstable();
+    claims.dedup();
+    claims
+}

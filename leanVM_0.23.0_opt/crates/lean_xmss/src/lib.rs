@@ -1,0 +1,166 @@
+//! leanXMSS over Keccak-256: one XMSS tree of height 32 over WOTS+C keys, as
+//! specified in the [leanXMSS specification], so a key signs at `2^32` leaf indices.
+//! A public key is 36 bytes, a signature 1894, and a verification 112 permutations.
+//!
+//! [`key_gen`] builds the specification's key, hashing every one of its `2^32`
+//! one-time keys. [`LeanXmssExpandedSecretKey::pruned`] builds a key over a range of
+//! leaf indices only, for testnets and custom setups: its public key is not the
+//! specification's. A key's public parameter `P` and its randomizer's secret `SK.prf` are
+//! SHAKE256 of its seed and its range: keys of one seed over different ranges share the seed
+//! and, unless their `P` collide, no hash input.
+//!
+//! `Th(P, A, x) = H(P | A | x)` truncated to 18 bytes, `H` Keccak-256, with an 18-byte public parameter `P`, FIPS
+//! 205's 22-byte compressed address `A` and `x` the 18-byte values concatenated (the `hash` module). The message
+//! digest is `H(R | P | root | FRAME | M | BE32(leaf index))`, FIPS 205's pure framing of a fixed context, then the
+//! leaf index (the `wots` module).
+//!
+//! The default `std` feature provides the signing API. Verification works without std.
+//!
+//! [leanXMSS specification]: https://github.com/leanEthereum/leanVM/releases/download/doc-latest/leanXMSS.pdf
+
+#![cfg_attr(not(any(feature = "std", test)), no_std)]
+#![cfg_attr(not(feature = "std"), allow(dead_code))]
+#![cfg_attr(not(test), warn(unused_crate_dependencies))]
+
+mod hash;
+#[cfg(all(feature = "metal-chains", target_os = "macos"))]
+#[doc(hidden)]
+pub mod metal_chains;
+#[cfg(all(feature = "metal-trial", target_os = "macos"))]
+#[doc(hidden)]
+pub mod metal_trial;
+#[cfg(all(feature = "metal", target_os = "macos"))]
+#[doc(hidden)]
+pub mod metal_wots;
+
+#[cfg(all(any(feature = "metal", feature = "metal-chains"), target_os = "macos"))]
+const _: () = assert!(
+    N == 18
+        && V == 72
+        && TARGET_SUM == 147
+        && CHAIN_LEN == 4
+        && PUBLIC_PARAM_LEN == N
+        && RANDOMIZER_LEN == N
+        && LOG_LIFETIME == 32
+        && ADRS_LEN == 22
+        && ADRS_CHAIN == 0
+        && ADRS_WOTS_PK == 1
+        && ADRS_TREE == 2
+        && ADRS_WOTS_PRF == 5
+        && DIGEST_INPUT_LEN == 122
+        && keccak256::RATE == 136
+);
+
+mod scheme;
+mod tree;
+mod wots;
+
+use hash::*;
+use internals::*;
+use tree::*;
+use wots::*;
+
+#[cfg(feature = "std")]
+pub use scheme::{LeanXmssExpandedSecretKey, key_gen, sign};
+pub use scheme::{LeanXmssPublicKey, LeanXmssSignature, verify};
+
+/// How many bytes in a [`SecretKey`].
+pub const SECRET_KEY_LEN: usize = 32;
+/// The secret key
+pub type SecretKey = [u8; SECRET_KEY_LEN];
+
+/// The start of the key derivation's input ([`key_values`]), so no other scheme derives from the same bytes.
+pub(crate) const SEED_TAG: &[u8] = b"leanXMSS";
+
+/// The randomizer of a signature's message digest.
+pub type Randomizer = [u8; RANDOMIZER_LEN];
+
+/// How many bytes in a [`Message`].
+pub const MESSAGE_LEN: usize = 36;
+/// The message to be signed
+pub type Message = [u8; MESSAGE_LEN];
+
+/// The XMSS tree contains 2^32 WOTS. LeafIndex is the type to index each WOTS.
+pub type LeafIndex = u32;
+
+/// Chain steps one verification walks.
+pub(crate) const CHAIN_HASHES: usize = V * (CHAIN_LEN - 1) - TARGET_SUM;
+/// Randomizers tried per signature.
+pub(crate) const MAX_RANDOMIZER_TRIALS: u64 = 1 << 32;
+
+/// log2 of the number of leaf indices: the tree's height.
+pub const LOG_LIFETIME: usize = 32;
+
+/// how many bytes in a [`LeanXmssPublicKey`].
+pub const PUB_KEY_SIZE: usize = N + PUBLIC_PARAM_LEN;
+pub(crate) const LEAF_INDEX_SIZE: usize = size_of::<LeafIndex>();
+/// The leaf index, the randomizer, the chain values, then the path.
+pub const SIG_SIZE: usize = LEAF_INDEX_SIZE + RANDOMIZER_LEN + V * N + LOG_LIFETIME * N;
+
+/// The scheme's parameters and building blocks, for the aggregation guest and the tests.
+/// Not the API: that is the crate root.
+pub mod internals {
+    pub use crate::hash::*;
+    pub use crate::tree::{node, node_adrs};
+    pub use crate::wots::*;
+    use crate::{LOG_LIFETIME, LeanXmssPublicKey, LeanXmssSignature, Randomizer};
+
+    /// The randomizer the message digest is computed under.
+    pub const RANDOMIZER_LEN: usize = N;
+
+    // WOTS+C
+    /// The bits of a digit.
+    pub const W: usize = 2;
+    /// `w`: the positions of a hash chain, one more than its steps.
+    pub const CHAIN_LEN: usize = 1 << W;
+    /// `v`: the chains of a one-time key, one per digit of the digest, 144 bits of base `w`.
+    pub const V: usize = 8 * N / W;
+    /// `T`: the sum of every codeword's `v` digits. Above the mean, so verification
+    /// walks fewer chain steps.
+    pub const TARGET_SUM: usize = 147;
+
+    /// The public key's public parameter.
+    pub fn pk_public_param(pk: &LeanXmssPublicKey) -> &PublicParam {
+        &pk.public_param
+    }
+
+    /// The public key's Merkle root.
+    pub fn pk_root(pk: &LeanXmssPublicKey) -> &Digest {
+        &pk.merkle_root
+    }
+
+    /// The signature's randomizer.
+    pub fn sig_randomizer(sig: &LeanXmssSignature) -> &Randomizer {
+        &sig.randomizer
+    }
+
+    /// The signature's chain values.
+    pub fn sig_chain_values(sig: &LeanXmssSignature) -> &[Digest; V] {
+        &sig.chain_values
+    }
+
+    /// The sibling of each node on the signature's path, from the leaf up.
+    pub fn sig_path(sig: &LeanXmssSignature) -> &[Digest; LOG_LIFETIME] {
+        &sig.path
+    }
+}
+
+/// Permutations of one verification: the message digest, the chains, the one-time
+/// leaf and the path.
+pub(crate) const VERIFY_PERMUTATIONS: usize =
+    keccak256::permutations(DIGEST_INPUT_LEN) + CHAIN_HASHES * blocks(N) + blocks(V * N) + LOG_LIFETIME * blocks(2 * N);
+
+const _: () = assert!(V == 72 && TARGET_SUM < V * (CHAIN_LEN - 1));
+const _: () = assert!(PUB_KEY_SIZE == 36 && SIG_SIZE == 1894);
+const _: () = assert!(VERIFY_PERMUTATIONS == 112);
+// A leaf index is a leaf of the tree.
+const _: () = assert!(LOG_LIFETIME == 8 * LEAF_INDEX_SIZE);
+
+#[cfg(all(
+    test,
+    target_os = "macos",
+    feature = "metal-trial",
+    feature = "metal-timings",
+    feature = "metal-chains"
+))]
+mod metal_tests;

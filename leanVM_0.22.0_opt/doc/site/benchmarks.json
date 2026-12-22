@@ -1,0 +1,54 @@
+{
+  "commit": "2af6d8f49",
+  "proof_kib": { "aggregation": 205, "recursion": 279 },
+  "machines": [
+    {
+      "name": "ASUS NUC 14 Pro",
+      "cpu": "Intel Core Ultra 7 155H",
+      "cores": 16,
+      "threads": 22,
+      "memory": "32 GB DDR5-5600, 2 × 16 GB Crucial",
+      "simd": "AVX2",
+      "results": {
+        "aggregation": { "4": { "time": 1.173, "ram": 2.77 }, "8": { "time": 0.787, "ram": 2.82 } },
+        "recursion": { "4": { "time": 1.915, "ram": 4.04 }, "8": { "time": 1.320, "ram": 4.06 } }
+      }
+    },
+    {
+      "name": "MacBook Pro M4 Max",
+      "cpu": "Apple M4 Max",
+      "cores": 16,
+      "threads": 16,
+      "memory": "48 GB LPDDR5X, unified",
+      "simd": "NEON",
+      "results": {
+        "aggregation": { "4": { "time": 1.075, "ram": 2.62 }, "8": { "time": 0.575, "ram": 2.66 } },
+        "recursion": { "4": { "time": 1.642, "ram": 3.69 }, "8": { "time": 0.900, "ram": 3.73 } }
+      }
+    },
+    {
+      "name": "Hetzner AX42",
+      "cpu": "AMD Ryzen 7 PRO 8700GE",
+      "cores": 8,
+      "threads": 16,
+      "memory": "64 GB DDR5-5200, 2 × 32 GB Samsung",
+      "simd": "AVX-512",
+      "results": {
+        "aggregation": { "4": { "time": 0.740, "ram": 2.78 }, "8": { "time": 0.499, "ram": 2.82 } },
+        "recursion": { "4": { "time": 1.279, "ram": 4.03 }, "8": { "time": 0.920, "ram": 4.06 } }
+      }
+    },
+    {
+      "name": "Hetzner EX63",
+      "cpu": "Intel Core Ultra 7 265",
+      "cores": 20,
+      "threads": 20,
+      "memory": "64 GB DDR5-5600, 2 × 32 GB Crucial",
+      "simd": "AVX2",
+      "results": {
+        "aggregation": { "4": { "time": 0.801, "ram": 2.78 }, "8": { "time": 0.479, "ram": 2.82 } },
+        "recursion": { "4": { "time": 1.334, "ram": 4.03 }, "8": { "time": 0.843, "ram": 4.06 } }
+      }
+    }
+  ]
+}
