@@ -50,7 +50,7 @@ struct Context {
 
 thread_local! {
     static CONFIG: Cell<Option<Config>> = const { Cell::new(Some(Config {
-        threads: 64, groups: 64, budget: Budget::Fixed(8)
+        threads: 64, groups: 64, budget: Budget::Fixed(32)
     })) };
     static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) };
     #[cfg(feature = "metal-timings")]
