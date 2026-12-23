@@ -1,0 +1,4 @@
+version,threads,groups,budget,window,unique_inputs,repetitions,matched_signatures,matched_search_counters,mean_search_hashes,mean_search_dispatches,cpu_median_ms,gpu_median_ms,paired_speedup_x
+0.22.0,64,64,16,65536,96,6,576,576,170046,2.604167,24.493583,5.504854,4.4494519
+0.23.0,64,64,32,131072,96,6,576,576,211394,1.625,27.383021,7.607646,3.5994079
+0.25.0,64,64,16,65536,96,6,576,576,109288,1.677083,28.272667,7.7812705,3.6334255
