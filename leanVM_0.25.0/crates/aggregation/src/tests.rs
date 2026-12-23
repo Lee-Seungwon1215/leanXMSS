@@ -227,7 +227,7 @@ fn protocol_version_pins_the_guest() {
         .collect();
     assert_eq!(
         (PROTOCOL_VERSION, iv.as_str()),
-        (15, "4a1bba0c3b89d025326ab28886da61f1f008e9db0b83abfc05037ce18ff6eed8"),
+        (12, "ec90bde69d69ebe16e3fc5672b9a1d87afbd2f14fcbbab413ce7b0844c01af80"),
         "the guest changed: bump PROTOCOL_VERSION"
     );
 }
@@ -298,15 +298,11 @@ fn guest_digest_block(rnd: &[F192], input: &[F192; 8]) -> Vec<u8> {
 /// A leanXMSS claim's hint and a signature's witness are the native verification's inputs as the guest's rows read
 /// them: the claim cells the guest writes from the hint are the claim's, its key's root, `P` and the message, and with
 /// the hinted randomizer, FRAME and the leaf index's bytes off its hinted windows they spell the digest's padded
-/// block, at a leaf index whose four bytes differ. Honest runs and the forgery tests cover the rest of the witness.
+/// block. Honest runs and the forgery tests cover the rest of the witness.
 #[test]
 fn lean_xmss_witness_is_the_native_verification() {
     use lean_xmss::internals::*;
-    let (message, e) = (message(), 0xB2D0_5EFF);
-    let key = CraftedKey::new(e, e);
-    let (randomizer, x) = key.randomizer(e, TARGET_SUM);
-    let (pk, sig) = (key.pk, key.signature(&randomizer, &x));
-    assert!(lean_xmss::verify(&pk, &message, &sig));
+    let (pk, message, sig) = get_signers(1).remove(0);
     let hints = lean_xmss_hints(&pk, &sig, &message).unwrap();
     let stream = |name: &str| stream_entries(&hints, name);
     let (h, rnd, his) = (&stream("lx_claim")[0], &stream("lx_rand")[0], &stream("lx_index")[0]);
@@ -1422,18 +1418,17 @@ fn a_fors_root_is_its_trees() {
     assert!(!refused_at_the_digest(&refused), "refused past the digest: {refused}");
 }
 
-/// Signatures aggregate at leaf indices `0`, `2^32 - 1`, both sides of the top path window's first boundary, and one
-/// whose four bytes differ.
+/// Signatures at the first and the last leaf index, and on both sides of the top path window's first boundary,
+/// aggregate.
 #[test]
 fn aggregate_boundary_leaf_indices() {
     let message = message();
-    let signer = |e: u32| {
-        let key = CraftedKey::new(e, e);
-        let (randomizer, x) = key.randomizer(e, lean_xmss::internals::TARGET_SUM);
-        (key.pk, message, key.signature(&randomizer, &x))
+    let signer = |(k, e): (usize, u32)| {
+        let sk = lean_xmss::LeanXmssExpandedSecretKey::pruned(&[k as u8; lean_xmss::SECRET_KEY_LEN], e..=e).unwrap();
+        (sk.public_key(), message, lean_xmss::sign(&sk, &message, e))
     };
-    let indices = [0, 0x00FF_FFFF, 0x0100_0000, 0xB2D0_5EFF, u32::MAX];
-    let signers: Vec<LeanXmssSigner> = indices.into_iter().map(signer).collect();
+    let indices = [0, 0x00FF_FFFF, 0x0100_0000, u32::MAX];
+    let signers: Vec<LeanXmssSigner> = indices.into_iter().enumerate().map(signer).collect();
     assert_eq!(prove(&[], &signers, &[]).0.lean_xmss.len(), indices.len());
 }
 
@@ -2830,55 +2825,6 @@ fn aggregate_repeated_and_single_scheme_children() {
         aggregate(&children, vec![], vec![], None, OutputClaims::All).err(),
         Some(AggregateError::InvalidInput("more than MAX_RECURSIONS children"))
     );
-}
-
-/// A node at the size budget passes it (the later coverage check refuses it) and one more claim does not, with the
-/// weights of `formal/`'s `nodeWeight`; a claim signed twice weighs once.
-#[test]
-fn size_budget_weighs_each_input() {
-    /// `n` claims: the signer's key on `n` messages, under a signature that does not verify.
-    fn claims<K: Copy, S: Clone>(signer: &(K, lean_xmss::Message, S), n: u64) -> Vec<(K, lean_xmss::Message, S)> {
-        let numbered = |i: u64| {
-            let mut message = signer.1;
-            message[..8].copy_from_slice(&i.to_le_bytes());
-            (signer.0, message, signer.2.clone())
-        };
-        (0..n).map(numbered).collect()
-    }
-    let (xmss, sphincs) = (get_signers(1).remove(0), get_lean_sphincs_signers(1).remove(0));
-    let (x, s) = (|n| claims(&xmss, n), |n| claims(&sphincs, n));
-    let absent = (xmss.0, [0xff; lean_xmss::MESSAGE_LEN]);
-    let refused = |children: &[Node], raw_xmss, raw_sphincs, n_blobs| {
-        let matrix = matrix(&da_rows(n_blobs, 7));
-        let request = AggregateClaims {
-            lean_xmss: vec![absent],
-            da_commitment: matrix.as_ref().map(lean_da::BlobMatrix::commitment),
-            ..AggregateClaims::default()
-        };
-        match aggregate(
-            children,
-            raw_xmss,
-            raw_sphincs,
-            matrix.as_ref(),
-            OutputClaims::Only(&request),
-        ) {
-            Err(AggregateError::InvalidInput("the node exceeds the size budget")) => true,
-            Err(AggregateError::InvalidInput("a requested claim is not covered by the inputs")) => false,
-            other => panic!("{:?}", other.err()),
-        }
-    };
-    let one = prove(&[], std::slice::from_ref(&xmss), &[]);
-    let two = prove(&[], std::slice::from_ref(&xmss), std::slice::from_ref(&sphincs));
-    assert!(!refused(&[], x(12_500), vec![], 0) && refused(&[], x(12_501), vec![], 0));
-    assert!(!refused(&[], [x(12_500), x(1)].concat(), vec![], 0));
-    assert!(!refused(&[], vec![], s(2_000), 0) && refused(&[], vec![], s(2_001), 0));
-    assert!(!refused(&[], x(10_900), vec![], 32) && refused(&[], x(10_901), vec![], 32));
-    let mut children = vec![two.clone(); 24];
-    assert!(!refused(&children, x(197), vec![], 0) && refused(&children, x(198), vec![], 0));
-    children.fill(one);
-    assert!(!refused(&children, x(186), s(2), 0));
-    children[0] = two;
-    assert!(refused(&children, x(186), s(2), 0));
 }
 
 /// A proof's bytes truncated, extended, with a bit flipped or replaced by random bytes never verify, nor panic.

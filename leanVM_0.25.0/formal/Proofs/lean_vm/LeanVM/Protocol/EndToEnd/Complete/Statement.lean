@@ -25,9 +25,9 @@ bounds the probability that the verifier rejects the honest prover's proof
 (`completeness_le`), by the statement's `completenessError`, which is `completenessError`
 evaluated (`completenessError_eq`):
 
-  `completenessError fuel = (12747 + 50975 · (2^29 + 2·fuel + 2)) · (1 - 2^-17)^fuel`,
+  `completenessError fuel = (12772 + 51072 · (2^29 + 2·fuel + 2)) · (1 - 2^-17)^fuel`,
 
-below `2^-257` at `grindTries = 2^25` nonces per proof of work (`statement_completenessError_le`).
+below `2^-257` at a fuel of `2^25` nonces per proof of work (`statement_completenessError_le`).
 `completeness_holds` is `LeanVM.CompletenessRom`, with the honest prover `honestProverRom`.
 -/
 
@@ -62,7 +62,7 @@ noncomputable def honestProverRom (prog : LeanIsaProgram) (input : PublicInput) 
 /-- The statement's completeness error is `completenessError`, evaluated. -/
 theorem completenessError_eq (fuel : ℕ) :
     LeanVM.completenessError fuel = completenessError fuel := by
-  have hc : leanVmCost = 50975 := by decide +kernel
+  have hc : leanVmCost = 51072 := by decide +kernel
   have hQ : completenessQueries fuel = LeanVM.completenessQueries fuel := by
     rw [completenessQueries, LeanVM.completenessQueries, proverFactor, costHeight, hc,
       leanVmQueryBound_eq, LeanVM.verifierQueries]
@@ -93,7 +93,7 @@ theorem completeness_le {prog : LeanIsaProgram} {input : PublicInput} {t : Execu
   rw [romExperiment_map, prEvent_map]
   exact h
 
-/-- **The numbers**: at `grindTries = 2^25` nonces per proof of work, the statement's completeness
+/-- **The numbers**: at a fuel of `2^25` nonces per proof of work, the statement's completeness
 error is below `2^-257`. -/
 theorem statement_completenessError_le :
     LeanVM.completenessError (2 ^ 25) ≤ (2 : ℝ≥0∞)⁻¹ ^ 257 :=

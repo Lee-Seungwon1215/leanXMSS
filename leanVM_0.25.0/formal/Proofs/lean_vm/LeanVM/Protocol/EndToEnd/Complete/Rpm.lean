@@ -140,7 +140,7 @@ private theorem isWeightBound_proveThenVerify (c : CompletenessChoice) :
 private theorem isTotalQueryBound_proveThenVerify (c : CompletenessChoice) :
     IsTotalQueryBound (proveThenVerify c) (completenessQueries (2 ^ 25)) := by
   have hV : ∀ proof, IsTotalQueryBound
-      (verifierWithHash callKeccak256 callKeccakF1600 c.program c.input proof) 12745 := by
+      (verifierWithHash callKeccak256 callKeccakF1600 c.program c.input proof) 12770 := by
     intro proof
     have h := isTotalQueryBound_leanVm (bytecodeWords c.program) (publicInputDigest c.input) proof
     rwa [leanVmQueryBound_eq, ← verifier_eq] at h
@@ -162,10 +162,10 @@ private def proveThenVerify? (c : CompletenessChoice) : OracleComp KeccakCalls B
 against the model's answers to the two calls. -/
 private theorem lazy_proveThenVerify (c : CompletenessChoice) :
     simulateQ lazyRandomPermutationOracles (proveAndVerify queryPermutation c.program c.input
-        (Prover.prove queryPermutation c.program c.input c.execution c.ρ)) =
+        (Prover.prove queryPermutation c.program c.input c.execution c.ρ (2 ^ 25))) =
       simulateQ keccakCallsOverRandomPermutation (proveThenVerify? c) := by
   rw [proveAndVerify, ← simulateQ_lazy_keccakCallsOverQueryPermutation, proveThenVerify?,
-    prover_queryPermutation, Prover.grindTries_eq]
+    prover_queryPermutation]
   congr 1
   rw [simulateQ_bind]
   congr 1

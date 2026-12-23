@@ -20,20 +20,20 @@ x86_64 needs AVX2 and PCLMULQDQ.
 
 <!-- x-release-please-start-version -->
 ```sh
-pip install py-lean-pq==0.26.0
-npm install @kevaundray/lean-pq@0.26.0
-dotnet add package Ethereum.LeanPq --version 0.26.0
-go get leanvm.org/go@v0.26.0
-version=0.26.0
+pip install py-lean-pq==0.25.0
+npm install @kevaundray/lean-pq@0.25.0
+dotnet add package Ethereum.LeanPq --version 0.25.0
+go get leanvm.org/go@v0.25.0
+version=0.25.0
 zig fetch --save=lean_pq "https://github.com/leanEthereum/leanVM/releases/download/bindings-v$version/lean-pq-zig-$version.tar.gz"
 ```
 
 ```kotlin
-implementation("io.github.crate-crypto:lean-pq:0.26.0") // Java, Gradle
+implementation("io.github.crate-crypto:lean-pq:0.25.0") // Java, Gradle
 ```
 
 ```nim
-requires "https://github.com/leanEthereum/leanVM?subdir=bindings/nim#bindings-v0.26.0" # Nim, .nimble
+requires "https://github.com/leanEthereum/leanVM?subdir=bindings/nim#bindings-v0.25.0" # Nim, .nimble
 ```
 <!-- x-release-please-end -->
 
@@ -46,7 +46,6 @@ lean_vm = { git = "https://github.com/leanEthereum/leanVM.git" }
 ## Proving
 
 - Prebuilt packages hold the prover once per CPU tier and run the fastest one the CPU supports, except Python, Java and .NET on Windows. A source build gets the tiers with `RUSTC_WRAPPER` set to the checkout's `scripts/tier-rustc` (not on Windows), or matches them with `RUSTFLAGS="-C target-cpu=native"` on the proving machine.
-- An aggregation refuses more than 32 children, and a node that weighs more than `200000`: `8200` a child, `16` a leanXMSS signature's claim, `100` a leanSPHINCS one, `1` a child's claim. At most 24 children fit.
 - `setup(threads)`, before the first aggregation or `warm_memory`, starts the prover with `threads` threads (0: one per physical core); it fails above the machine's parallelism. Proofs run one at a time per process.
 - `set_low_memory(true)` lowers the peak memory and slows proving, except on macOS on Apple silicon, where it changes nothing. It is off by default.
 - When the build leaves a faster tier unused on this CPU, the first aggregation prints a warning on stderr, which `LEANVM_TIER` set to the tier it names silences.
@@ -66,8 +65,6 @@ The proved wrapper uses `wrapperStackSize` bytes of stack below its entry stack 
 These notes apply to leanXMSS verification as well: the same assembly file holds the proved `xmss_verify`, the bindings call it through its own two wrappers, and its checkers are `check-linked-elf-xmss-x64` and `check-linked-elf-xmss-arm`, with the same options. Its wrapper uses 7344 bytes of stack on `x86_64` and 7216 on `aarch64` (`formal/Bridge/XmssAsm/Statement/{X64,Arm}.lean`).
 
 Proving an aggregate, and verifying one when decoding it, run on a thread of the library's own, so the caller's stack size does not matter to them. Aggregation first verifies its raw signatures on the calling thread, as `verify` does: the caller's stack must hold the leanSPHINCS budget above when the call takes a leanSPHINCS signature, and the smaller leanXMSS budget otherwise, each plus the headroom above.
-
-The leanVM verifier's stack budget is 18,768 bytes on `x86_64` and 19,344 bytes on `aarch64`, plus the 8-byte x86-64 return address and caller frames. The verifier uses 100,196 64-bit words of working area (801,568 bytes).
 
 Where your build does the final link, it must keep the instructions:
 

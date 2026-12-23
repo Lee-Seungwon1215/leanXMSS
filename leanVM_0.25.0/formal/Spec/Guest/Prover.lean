@@ -596,13 +596,14 @@ def guestExecution (guest : LeanIsaProgram) (s : NodeStatement) (w : NodeWitness
   Exec.execute guest (PublicInput.ofDigest (statementDigest iv s))
     (guestAdvice (bytecodeWords guest) iv s w)
 
-/-- **The guest's prover**: the honest prover's (`prove`, over `π`, at the rate `2^-ρ`) proof of
-the guest's execution on the node; `none` if the executor stops. -/
+/-- **The guest's prover**: the honest prover's (`prove`, over `π`, at the rate `2^-ρ`, `fuel`
+nonces per proof of work) proof of the guest's execution on the node; `none` if the executor
+stops. -/
 def guestProve {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
-    (guest : LeanIsaProgram) (s : NodeStatement) (w : NodeWitness) (ρ : Nat) :
+    (guest : LeanIsaProgram) (s : NodeStatement) (w : NodeWitness) (ρ fuel : Nat) :
     m (Option Proof) :=
   match guestExecution guest s w with
-  | .ok t => prove π guest (PublicInput.ofDigest (statementDigest (deployedIv guest) s)) t ρ
+  | .ok t => prove π guest (PublicInput.ofDigest (statementDigest (deployedIv guest) s)) t ρ fuel
   | .error _ => pure none
 
 end LeanVM.Guest

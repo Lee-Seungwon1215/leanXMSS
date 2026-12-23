@@ -46,8 +46,7 @@ namespace LeanVM.Protocol.Compile
 
 open LeanVM.Parameters LeanVM.Semantics LeanVM.Protocol.KeccakHash LeanVM.Protocol
 open LeanVM.Protocol.Compile.Rom LeanVM.Protocol.Rom
-open LeanVM.Prover (Tree buildTreeWithHash leafDigestsWithHash parentsWithHash levelsWithHash
-  searchM findNonceBelow)
+open LeanVM.Prover (Tree buildTreeWithHash leafDigestsWithHash parentsWithHash levelsWithHash searchM findNonceM)
 open OracleComp OracleSpec
 
 @[expose] public section
@@ -73,7 +72,7 @@ def proveFromM (S : Strategy) (fuel : ℕ) {α : Type} :
     let r ← squeeze F sp
     proveFromM S fuel (k r.1) r.2 (h ++ [Ev.sample r.1]) cs
   | .grind bits k, sp, h, cs => do
-    match ← findNonceBelow F bits sp fuel with
+    match ← findNonceM F bits sp fuel with
     | none => pure none
     | some n => do
       let r ← absorbNonce F sp n
@@ -210,9 +209,9 @@ theorem searchM_id (bits : ℕ) (sp : Sponge) :
     · simp only [hp, Option.map_some]; rfl
     · simp only [hp]; exact searchM_id bits sp count (n + 1)
 
-theorem findNonceBelow_id (bits : ℕ) (sp : Sponge) (fuel : ℕ) :
-    findNonceBelow (m := Id) F bits sp fuel = findNonce F bits sp fuel := by
-  unfold findNonceBelow findNonce
+theorem findNonceM_id (bits : ℕ) (sp : Sponge) (fuel : ℕ) :
+    findNonceM (m := Id) F bits sp fuel = findNonce F bits sp fuel := by
+  unfold findNonceM findNonce
   rw [searchM_id, List.range_eq_range']
 
 theorem treesOf_append (h : List Ev) (ht w : ℕ) (W : Word) :
@@ -244,9 +243,9 @@ theorem proveFromM_id (S : Strategy) (fuel : ℕ) {α : Type} :
     rfl
   | .grind bits k, sp, h, cs, hcs => by
     simp only [proveFromM, proveFrom]
-    show (match findNonceBelow (m := Id) F bits sp fuel with
+    show (match findNonceM (m := Id) F bits sp fuel with
       | none => _ | some n => _) = _
-    rw [findNonceBelow_id]
+    rw [findNonceM_id]
     cases findNonce F bits sp fuel
     · rfl
     · show Option.map _ (proveFromM (m := Id) H F S fuel k _ _ _) =
@@ -335,10 +334,10 @@ theorem simulateQ_searchM (bits : ℕ) (sp : Sponge) :
     · simp
     · exact simulateQ_searchM bits sp count (n + 1)
 
-theorem simulateQ_findNonceBelow (bits : ℕ) (sp : Sponge) (fuel : ℕ) :
-    simulateQ impl (findNonceBelow callKeccakF1600 bits sp fuel) =
-      findNonceBelow (implF impl) bits sp fuel := by
-  unfold findNonceBelow
+theorem simulateQ_findNonceM (bits : ℕ) (sp : Sponge) (fuel : ℕ) :
+    simulateQ impl (findNonceM callKeccakF1600 bits sp fuel) =
+      findNonceM (implF impl) bits sp fuel := by
+  unfold findNonceM
   exact simulateQ_searchM impl bits sp _ _
 
 theorem simulateQ_proveFromM (S : Strategy) (fuel : ℕ) {α : Type} :
@@ -354,7 +353,7 @@ theorem simulateQ_proveFromM (S : Strategy) (fuel : ℕ) {α : Type} :
     simp only [proveFromM, simulateQ_bind, simulateQ_squeeze]
     congr 1; funext r; exact simulateQ_proveFromM S fuel _ _ _ _
   | .grind bits k, sp, h, cs => by
-    simp only [proveFromM, simulateQ_bind, simulateQ_findNonceBelow]
+    simp only [proveFromM, simulateQ_bind, simulateQ_findNonceM]
     congr 1; funext o
     split
     · simp
@@ -508,9 +507,9 @@ theorem isTotalQueryBound_searchM (bits : ℕ) (sp : Sponge) :
     · trivial
     · exact isTotalQueryBound_searchM bits sp count (n + 1)
 
-theorem isTotalQueryBound_findNonceBelow (bits : ℕ) (sp : Sponge) (fuel : ℕ) :
-    IsTotalQueryBound (findNonceBelow callKeccakF1600 bits sp fuel) (2 * fuel) := by
-  unfold findNonceBelow
+theorem isTotalQueryBound_findNonceM (bits : ℕ) (sp : Sponge) (fuel : ℕ) :
+    IsTotalQueryBound (findNonceM callKeccakF1600 bits sp fuel) (2 * fuel) := by
+  unfold findNonceM
   exact isTotalQueryBound_searchM bits sp fuel 0
 
 /-- The query cost of one quarter of a program's cost: a commitment builds a
@@ -562,7 +561,7 @@ theorem isTotalQueryBound_proveFromM (S : Strategy) (fuel height : ℕ) {α : Ty
     nlinarith
   | .grind bits k, sp, h, cs, n, Q, hp => by
     simp only [proveFromM]
-    refine (isTotalQueryBound_bind (isTotalQueryBound_findNonceBelow bits sp fuel)
+    refine (isTotalQueryBound_bind (isTotalQueryBound_findNonceM bits sp fuel)
       (n₂ := (n - 5) * proverFactor height fuel + 0 + 2) fun o ↦ ?_).mono ?_
     · split
       · trivial

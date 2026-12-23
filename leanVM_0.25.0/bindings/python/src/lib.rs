@@ -92,11 +92,13 @@ impl PyXmssSecretKey {
         _cls: &Bound<'_, PyType>,
         py: Python<'_>,
         seed: &[u8],
-        b: u32,
+        first: xmss::LeafIndex,
+        last: xmss::LeafIndex,
     ) -> PyResult<Self> {
         let seed = fixed(seed, "seed")?;
         Ok(Self {
-            inner: native(py, move || xmss::SecretKey::pruned(seed, b))?.map_err(api_error)?,
+            inner: native(py, move || xmss::SecretKey::pruned(seed, first..=last))?
+                .map_err(api_error)?,
         })
     }
 
@@ -138,7 +140,7 @@ impl PyXmssSecretKey {
         PyBytes::new(py, &self.inner.public_key().to_bytes())
     }
 
-    /// The first and the last leaf index the key signs at: `0` and `2^b - 1`.
+    /// The first and the last leaf index the key signs at: every one unless pruned.
     #[getter]
     fn leaf_indices(&self) -> (xmss::LeafIndex, xmss::LeafIndex) {
         self.inner.leaf_indices().into_inner()

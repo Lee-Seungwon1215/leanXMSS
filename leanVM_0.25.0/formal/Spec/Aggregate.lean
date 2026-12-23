@@ -312,8 +312,8 @@ the claims of `children` (each with its claims, at most `maxRecursions`), of the
 leanSPHINCS signatures (in any order; of several on one claim, the first given is kept, valid or
 not), and of the blob matrix `blobs`, at the rate
 `2^-logInvRate` (`1` to `4`); the claims it publishes are `output`'s. The children's and the
-requested lists must be sorted, and the node within the size budget (`nodeWeight`). The checks run
-in this order, the first that fails giving the error. -/
+requested lists must be sorted. The checks run in this order, the first that fails giving the
+error. -/
 def assemble (children : List (AggregateClaims × AggregateProof))
     (rawXmss : List (LeanXmss.PublicKey × HashSig.Message × LeanXmss.Signature))
     (rawSphincs : List (Sphincs.PublicKey × HashSig.Message × Sphincs.Signature))
@@ -331,10 +331,6 @@ def assemble (children : List (AggregateClaims × AggregateProof))
     throw (.invalidInput "the requested claim lists are not strictly sorted")
   let rawXmss := sortDedup (fun (pk, message, _) ↦ LeanXmssClaim.key (pk, message)) rawXmss
   let rawSphincs := sortDedup (fun (pk, message, _) ↦ LeanSphincsClaim.key (pk, message)) rawSphincs
-  unless nodeWeight children.length ((blobs.map (·.rows.length)).getD 0) rawXmss.length
-      rawSphincs.length
-      (children.map fun (claims, _) ↦ claims.xmss.length + claims.sphincs.length).sum ≤ nodeBudget do
-    throw (.invalidInput "the node exceeds the size budget")
   let xmss ← published LeanXmssClaim.key (rawXmss.map fun (pk, message, _) ↦ (pk, message))
     (children.map (·.1.xmss)) (requested.map (·.xmss))
   let sphincs ← published LeanSphincsClaim.key (rawSphincs.map fun (pk, message, _) ↦ (pk, message))
@@ -367,18 +363,18 @@ def assemble (children : List (AggregateClaims × AggregateProof))
   return (claims, statement, witness)
 
 /-- **Aggregation**: the node `assemble` gives, proved by the guest's prover at the rate
-`2^-logInvRate`; the claims it publishes, and its proof. A raw signature that does not verify
-fails in `assemble` (`invalidSignature`); a child whose proof does not verify fails there
-(`invalidChild`, `provingFailed`) or leaves the guest unable to prove the node (`provingFailed`),
-as does a proof-of-work search that finds no nonce below `Prover.grindTries`. -/
+`2^-logInvRate`, `fuel` nonces per proof of work; the claims it publishes, and its proof. A raw
+signature that does not verify fails in `assemble` (`invalidSignature`); a child whose proof does
+not verify fails there (`invalidChild`, `provingFailed`) or leaves the guest unable to prove the
+node (`provingFailed`). -/
 def aggregate (children : List (AggregateClaims × AggregateProof))
     (rawXmss : List (LeanXmss.PublicKey × HashSig.Message × LeanXmss.Signature))
     (rawSphincs : List (Sphincs.PublicKey × HashSig.Message × Sphincs.Signature))
-    (blobs : Option BlobMatrix) (output : OutputClaims) (logInvRate : Nat) :
+    (blobs : Option BlobMatrix) (output : OutputClaims) (logInvRate fuel : Nat) :
     Except AggregateError (AggregateClaims × AggregateProof) := do
   let (claims, statement, witness) ← assemble children rawXmss rawSphincs blobs output logInvRate
   let some proof := Id.run (Guest.guestProve (m := Id) keccakF1600 Guest.guestProgram statement
-      witness logInvRate)
+      witness logInvRate fuel)
     | throw .provingFailed
   return (claims, ⟨statement.deferredClaim, proof⟩)
 

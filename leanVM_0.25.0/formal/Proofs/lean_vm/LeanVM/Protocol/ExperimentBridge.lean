@@ -118,10 +118,9 @@ theorem verifier_queryPermutation (prog : LeanIsaProgram) (input : PublicInput) 
   rw [verifier_eq_withHash, simulateQ_verifierWithHash]; rfl
 
 theorem prover_queryPermutation (prog : LeanIsaProgram) (input : PublicInput) (t : Execution prog)
-    (ρ : ℕ) :
-    LeanVM.Prover.prove queryPermutation prog input t ρ =
-      simulateQ keccakCallsOverQueryPermutation
-        (proverWithHash prog input t ρ Prover.grindTries) := by
+    (ρ fuel : ℕ) :
+    LeanVM.Prover.prove queryPermutation prog input t ρ fuel =
+      simulateQ keccakCallsOverQueryPermutation (proverWithHash prog input t ρ fuel) := by
   rw [Prover.prove_eq_withHash, proverWithHash, simulateQ_proveWithHash]; rfl
 
 /-! ## The adversary's transcript -/

@@ -37,20 +37,21 @@ export declare function warmMemory(bytes: number): Promise<void>
 export declare class XmssSecretKey {
   private constructor()
   /**
-   * Builds the full key, as `fromSeed` and `fromBytes` do. It hashes all `2^32`
-   * one-time keys, about `266 * 2^32` Keccak permutations: keep its cache (`cacheToBytes`) to load
-   * it with `fromCacheBytes`.
+   * Builds the specification's key, as `fromSeed` and `fromBytes` do. It hashes all `2^32` one-time
+   * keys, about `266 * 2^32` Keccak permutations: keep its cache (`cacheToBytes`) to load it with
+   * `fromCacheBytes`.
    */
   static generate(): Promise<XmssSecretKey>
   static fromSeed(seed: Buffer): Promise<XmssSecretKey>
   /**
-   * Builds a key with the leaf indices `0` to `2^b - 1` only, for testnets. Never use one seed
-   * with two values of `b`. Rejects if `b > 32`.
+   * Builds a key over the leaf indices `first` to `last` only, both included, for testnets and
+   * custom setups: its public key is not the specification's, so keep the range with the seed.
+   * Rejects if `first > last`.
    */
-  static fromSeedPruned(seed: Buffer, b: number): Promise<XmssSecretKey>
+  static fromSeedPruned(seed: Buffer, first: number, last: number): Promise<XmssSecretKey>
   /**
-   * Builds the full key from its 32-byte seed. Restore a pruned key with `fromSeedPruned` or
-   * from its cache.
+   * Builds the specification's key from its 32-byte seed, which is all `toBytes()` holds: a pruned
+   * key is restored by `fromSeedPruned` with its range, or from its cache.
    */
   static fromBytes(data: Buffer): Promise<XmssSecretKey>
   /**
@@ -62,13 +63,13 @@ export declare class XmssSecretKey {
   toBytes(): Buffer
   /**
    * The key's cache, without any secret: its range, then the lowest level of its tree it stores
-   * (80 MiB for the full key).
+   * (80 MiB for the specification's key).
    */
   cacheToBytes(): Buffer
   get publicKey(): Buffer
-  /** The first leaf index the key signs at: always 0. */
+  /** The first leaf index the key signs at: 0 unless pruned. */
   get firstLeafIndex(): number
-  /** The last leaf index the key signs at: `2^b - 1`. */
+  /** The last leaf index the key signs at: `2^32 - 1` unless pruned. */
   get lastLeafIndex(): number
   /** Resolves to a 2264-byte signature, which starts with `leafIndex`. Rejects if `leafIndex` is outside the key's range. */
   sign(message: Buffer, leafIndex: number): Promise<Buffer>
@@ -156,7 +157,7 @@ export declare class Aggregate {
 /**
  * Proves every raw signature and every child's claims in one aggregate whose claims are their
  * union, or exactly `only`'s claims, in any order, each one the inputs cover (an omitted list means
- * none). Raw signatures are verified first; at most 32 children, within the size budget; empty input is rejected.
+ * none). Raw signatures are verified first; at most 16 children; empty input is rejected.
  */
 export declare function aggregate(input?: {
   children?: Array<Aggregate>

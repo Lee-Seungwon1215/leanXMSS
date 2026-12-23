@@ -44,13 +44,17 @@ def readOod (stackLog : Nat) : VerifierProgram StackClaim := do
   let value ← VerifierProgram.readScalar
   return (fun x ↦ eqEval z x, value)
 
-/-- Step 4, the table sumcheck at the bus point: `xi`, whose `nTrees` powers batch the bus trees;
-each table's point and evaluations. -/
+/-- Step 4, the table sumcheck at the bus point: `xi`, whose `nConstraints + nTrees` powers batch
+the constraints and the bus trees; each table's point and evaluations. -/
 def tablePhase (layout : Layout) (bus : BusResult) : VerifierProgram (List (List E × List E)) := do
+  let nConstraints := (tables.map Table.nConstraints).sum
+  let nPowers := nConstraints + nTrees
   let xi ← VerifierProgram.sampleChallenge
-  let formPowers := powers xi nTrees
+  let xiPowers := powers xi nPowers
+  let constraintPowers := xiPowers.take nConstraints
+  let formPowers := xiPowers.drop nConstraints
   let target := dot formPowers bus.totals
-  tableSumcheck layout.tableLogHeights bus.forms formPowers bus.point target
+  tableSumcheck layout.tableLogHeights bus.forms constraintPowers formPowers bus.point target
 
 def tableColumnClaims (evaluations : List (List E × List E)) : List ColumnClaim :=
   (globalColumnBases.zip evaluations).flatMap fun (base, point, values) ↦
@@ -71,15 +75,18 @@ def publicInputPhase (layout : Layout) (publicInput : Digest256) : VerifierProgr
   return List.zipWith (fun column value ↦ ⟨column, publicPoint, value⟩)
     [memory0, memory1, memory2] publicLimbs
 
+/-- The variables of the word index the `KECCAK` table's claims are batched by: the output words
+from `0`, the input words from `keccakInputBase`. -/
+def keccakWordBits : Nat := 7
+def keccakInputBase : Nat := 48
+
 /-- **The `KECCAK` table's claims** on its output words `out` and its input words `input`, at the
-table's point, as one claim on the output's bits and one on the input words, batched by the powers
-of one challenge `rWord`, output word `w` weighing `rWord^w` and input word `v` weighing
-`rWord^(keccakOutputWords + v)` (`sec:e2e-keccak`): what the Keccak reduction takes. Each is its
-weights, per bit and per word, and its value. -/
+table's point, as one claim on the output's bits and one on the input words, batched by an equality
+table `e` over `keccakWordBits` challenges: what the Keccak reduction takes. Each is its weights, per bit and per word, and its value. -/
 def keccakClaims (out input : List E) : VerifierProgram ((List E × E) × (List E × E)) := do
-  let weights := powers (← VerifierProgram.sampleChallenge) (keccakOutputWords + keccakInputWords)
+  let weights := eqKernel (← VerifierProgram.sampleChallenges keccakWordBits)
   let outputWeights := weights.take keccakOutputWords
-  let inputWeights := weights.drop keccakOutputWords
+  let inputWeights := (weights.drop keccakInputBase).take keccakInputWords
   return ((keccakOutputWeights outputWeights, dot outputWeights out),
     (inputWeights, dot inputWeights input))
 
@@ -133,9 +140,9 @@ def computedBytecodeValue (words : List K) (point : List E) (value : E) : Verifi
   VerifierProgram.require (multilinearEval (words.map ofK) point = value)
 
 /-- What a proof claims of the fixed polynomial, for a verifier that does not evaluate it: the
-bytecode's value at the bus's bytecode point. -/
+bytecode's value at the point its bytecode sumcheck leaves. -/
 structure BytecodeClaim where
-  /-- The proof's bytecode point. -/
+  /-- The point the proof's bytecode sumcheck leaves. -/
   bytecodePoint : List E
   /-- The value the proof claims there. -/
   bytecodeValue : E
@@ -144,8 +151,9 @@ def BytecodeClaim.Holds (bytecode : List K) (claim : BytecodeClaim) : Prop :=
   2 ^ claim.bytecodePoint.length = bytecode.length ∧
     multilinearEval (bytecode.map ofK) claim.bytecodePoint = claim.bytecodeValue
 
-/-- The claim `claim` in place of the evaluation: the proof's bytecode point and the value it
-claims there must be the claim's, so the run fails unless the proof defers exactly `claim`. -/
+/-- The claim `claim` in place of the evaluation: the point the proof's bytecode sumcheck leaves
+and the value it claims there must be the claim's, so the run fails unless the proof defers exactly
+`claim`. -/
 def claimedBytecodeValue (claim : BytecodeClaim) (_ : List K) (point : List E) (value : E) :
     VerifierProgram Unit :=
   VerifierProgram.require (point = claim.bytecodePoint ∧ value = claim.bytecodeValue)

@@ -23,7 +23,7 @@ use lean_vm::{AggregateClaims, AggregateError, AggregateProof, OutputClaims, MAX
 
 use crate::{sphincs, xmss, Error, Message};
 
-/// The most children one aggregation recurses over. The size budget admits fewer.
+/// The most children one aggregation recurses over.
 pub const MAX_CHILDREN: usize = MAX_RECURSIONS;
 
 /// Exponent of the proof's Reed-Solomon code rate, `rho = 2^-2 = 1/4`: a larger one gives a smaller
@@ -191,18 +191,6 @@ fn build_guest() -> Result<(), Error> {
     Ok(())
 }
 
-#[cfg(all(
-    target_os = "linux",
-    target_pointer_width = "64",
-    target_endian = "little",
-    any(target_arch = "x86_64", target_arch = "aarch64")
-))]
-/// The aggregation guest's program, prepared once for the proved verifier (`proved_vm::prepare`).
-fn prepared_guest() -> &'static proved_vm::Prepared {
-    static PREPARED: OnceLock<proved_vm::Prepared> = OnceLock::new();
-    PREPARED.get_or_init(|| proved_vm::prepare(aggregation::unified_guest().stacked_bytecode()))
-}
-
 /// Fails in a process forked from the one that claimed `owner`.
 fn unclaimed_or_ours(owner: &AtomicU32) -> Result<(), Error> {
     match owner.load(Ordering::Acquire) {
@@ -235,7 +223,7 @@ fn claim(owner: &AtomicU32) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// - Fails when more than 32 children are given, or when the node is past the size budget.
+/// - Fails when more than 16 children are given.
 /// - Fails when a raw signature does not verify, naming its list and index.
 /// - Fails when the prover rejects the input, for example when it is empty.
 /// - Fails in a process forked while or after its parent started the pool.
@@ -310,7 +298,7 @@ fn prove(
         .iter()
         .map(|(public_key, message, signature)| (public_key.0, *message, signature.0.clone()))
         .collect();
-    // `start` fixes the thread count, so a request the prover refuses for its claims fails first.
+    // `start` fixes the thread count, so a request the prover refuses without proving fails first.
     let claims = published(
         xmss.iter().map(|(key, message, _)| (*key, *message)),
         children.iter().map(|(claims, _)| &claims.lean_xmss[..]),
@@ -462,25 +450,7 @@ impl Aggregate {
         on_own_thread(|| {
             build_guest()?;
             let proof = AggregateProof::from_bytes(bytes).ok_or(Error::MalformedAggregate)?;
-            // On Linux `x86_64` and `aarch64` the proved machine code of the verifier checks the stark
-            // proof; elsewhere `crates/verifier` does.
-            #[cfg(all(
-                target_os = "linux",
-                target_pointer_width = "64",
-                target_endian = "little",
-                any(target_arch = "x86_64", target_arch = "aarch64")
-            ))]
-            let accepted = proof.__verify_with(&claims, |_, public_input, bytes| {
-                proved_vm::verify_execution(prepared_guest(), public_input, bytes)
-            });
-            #[cfg(not(all(
-                target_os = "linux",
-                target_pointer_width = "64",
-                target_endian = "little",
-                any(target_arch = "x86_64", target_arch = "aarch64")
-            )))]
-            let accepted = proof.verify(&claims);
-            if !accepted {
+            if !proof.verify(&claims) {
                 return Err(Error::AggregateRejected);
             }
             Ok(Self { claims, proof })

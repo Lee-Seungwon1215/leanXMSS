@@ -275,7 +275,7 @@ fn export(
     std::fs::write(dir.join(format!("{name}.txt")), out.0).unwrap();
     if let Some(exec_dir) = std::env::var_os("LEANVM_GUEST_EXEC") {
         let public_input = statement_digest(&claims, &node.defer);
-        export_execution(&std::path::Path::new(&exec_dir).join(name), &streams, public_input, &node.proof);
+        export_execution(&std::path::Path::new(&exec_dir).join(name), &streams, public_input);
     }
     (claims, node)
 }
@@ -456,11 +456,11 @@ fn refused(name: &str, call: &Call, expected: AggregateError) {
 }
 
 /// The calls `aggregate` refuses before proving, one per check in its order, over the leaves `left` (two claims of each
-/// scheme and a DA root) and `right` (no DA root), each failing only its check: a rate out of range, too many children,
-/// a requested DA root that is not the blobs' or a child's, a child's or the requested lists unsorted, a node past the
-/// size budget (its request not covered either), a requested claim not covered (past a requested DA root that is a
-/// child's), nothing to publish (with no input, and with a request for nothing), a child whose proof's sizes do not
-/// read, a leanXMSS signature whose digest is not a codeword, and a leanSPHINCS signature that does not verify.
+/// scheme and a DA root) and `right` (no DA root), each failing only its check: a rate out of range, too many children, a
+/// requested DA root that is not the blobs' or a child's, a child's or the requested lists unsorted, a requested claim
+/// not covered (past a requested DA root that is a child's), nothing to publish (with no input, and with a request for
+/// nothing), a child whose proof's sizes do not read, a leanXMSS signature whose digest is not a codeword, and a
+/// leanSPHINCS signature that does not verify.
 fn refusals(
     left: &(AggregateClaims, AggregateProof),
     right: &(AggregateClaims, AggregateProof),
@@ -529,12 +529,6 @@ fn refusals(
         lean_xmss: right.0.lean_xmss.clone(),
         ..left.0.clone()
     };
-    let heavy = vec![unread.clone(); 25];
-    refused(
-        "budget",
-        &call(&heavy, &[], &[], None, Some(&uncovered)),
-        InvalidInput("the node exceeds the size budget"),
-    );
     refused(
         "uncovered",
         &call(&one, &[], &[], None, Some(&uncovered)),
@@ -611,20 +605,14 @@ fn refusals(
 
 /// The node's run as `scripts/export-prover-traces-rust.sh` writes a case, for `lake exe leanvm-execute`:
 /// the guest's bytecode, the public input, the advice (the installed streams) and the Rust interpreter's
-/// execution; and the node's proof, which makes the case a verifier fixture too.
-fn export_execution(
-    dir: &std::path::Path,
-    streams: &[(String, Vec<Vec<F192>>)],
-    public_input: [F192; 2],
-    proof: &[u8],
-) {
+/// execution.
+fn export_execution(dir: &std::path::Path, streams: &[(String, Vec<Vec<F192>>)], public_input: [F192; 2]) {
     let program = unified_guest();
     let exec = lean_vm_core::cpu::execute(program, streams, public_input).expect("the node executes");
     std::fs::create_dir_all(dir).unwrap();
     let table: Vec<u8> = program.stacked_bytecode().iter().flat_map(|w| w.to_le_bytes()).collect();
     std::fs::write(dir.join("bytecode.bin"), table).unwrap();
     std::fs::write(dir.join("public_input.bin"), public_input_bytes(&public_input)).unwrap();
-    std::fs::write(dir.join("proof.bin"), proof).unwrap();
     let scalar_streams: Vec<(String, Vec<Vec<E>>)> = (streams.iter())
         .map(|(name, entries)| (name.clone(), entries.iter().map(|e| e.iter().map(to_scalar).collect()).collect()))
         .collect();

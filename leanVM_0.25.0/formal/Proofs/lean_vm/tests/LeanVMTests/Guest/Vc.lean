@@ -669,15 +669,6 @@ example (iv : Digest256) (v : E) (hints : BatchingHints) :
     by simp [emptyStatement], by simp, ?_⟩
   simp [emptyStatement, BytecodeClaim.HasZeroPoint, hlog]
 
-/-- That witness is within the deployed limits. -/
-example (v : E) (hints : BatchingHints) :
-    DeployedLimits (emptyStatement v) ⟨[], [], [], none, hints⟩ :=
-  ⟨by simp [nodeWeight, nodeBudget]⟩
-
-/-- The budget admits sixteen children of `1300` claims each and refuses twenty-five children. -/
-example : nodeWeight 16 0 0 0 (16 * 1300) ≤ nodeBudget ∧ ¬ nodeWeight 25 0 0 0 0 ≤ nodeBudget := by
-  decide
-
 end
 
 /-!
@@ -1757,8 +1748,8 @@ example : (functions.map (·.instructionCount)).sum = codeLen := by decide +kern
 #guard guest.constArrays.length = Manifest.constArrayCount
 #guard guest.funcs.any (·.name == "main")
 
-/- The compiler's twenty test programs. -/
-#guard Programs.all.length = 20
+/- The compiler's seventeen test programs. -/
+#guard Programs.all.length = 17
 
 end LeanVMTests.Guest.Data
 
@@ -1769,8 +1760,7 @@ namespace LeanVMTests.Guest.Expand
 open LeanVM.Parameters LeanVM.Guest LeanVM.Guest.Source LeanVM.Guest.Interp
 open LeanVMTests.Guest.Programs
 
-/-- `g^i ↦ i` below `2^14`, the interpreter's discrete logarithm on the small powers (`dlogs` falls
-back to Pohlig-Hellman past them). -/
+/-- `g^i ↦ i` below `2^14`, the interpreter's discrete logarithm. -/
 def logs : Std.HashMap Nat Nat := Id.run do
   let mut m : Std.HashMap Nat Nat := {}
   let mut x : K := 1
@@ -1778,13 +1768,6 @@ def logs : Std.HashMap Nat Nat := Id.run do
     m := m.insert (keyOf x) i
     x := x * g
   return m
-
-/-- Pohlig-Hellman's tables, built once. -/
-def dlogTables : DlogTables := DlogTables.build
-
-/-- The interpreter's discrete logarithm: `logs`, then Pohlig-Hellman for a power past it, such as
-an address of a memory of `2^16` words. -/
-def dlogs (a : K) : Option Nat := logs[keyOf a]? <|> dlogWith dlogTables a
 
 def wordOf (c : Nat × Nat × Nat) : E := E.ofLimbs (K.ofBits c.1) (K.ofBits c.2.1) (K.ofBits c.2.2)
 
@@ -1795,7 +1778,7 @@ def runMain (p : Source.Program) (pi : List E) (streams : List (String × List (
   let cfg : Cfg := {
     program := fns,
     initMem := fun a => if a == gpowK 0 then pi[0]? else if a == gpowK 1 then pi[1]? else none,
-    dlog := dlogs,
+    dlog := fun a => logs[keyOf a]?,
     streams }
   discard <| run cfg 1 []
 

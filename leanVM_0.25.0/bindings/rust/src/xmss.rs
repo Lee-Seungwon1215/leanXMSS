@@ -119,7 +119,7 @@ impl PublicKey {
 /// A leanXMSS secret key.
 ///
 /// - Building it is slow ([`Self::generate`]): build it once and keep its cache.
-/// - It keeps the upper levels of its tree: about 160 MiB for the full key.
+/// - It keeps the upper levels of its tree: about 160 MiB for the specification's key.
 /// - The key holds no record of used leaf indices: the caller must keep one.
 ///
 /// Dropping it wipes its seed, best effort.
@@ -155,21 +155,24 @@ impl SecretKey {
         Self { seed, expanded }
     }
 
-    /// A key with the leaf indices `0..2^b` only, for testnets (the specification's `keygen S b`).
-    /// `b = 32` is the full key, [`Self::from_seed`]. Never use one seed with two values of `b`.
+    /// Derives a key over `leaf_indices` only, for testnets and custom setups: its public key is
+    /// not the specification's, so keep the range with the seed. Building it hashes every one-time
+    /// key of the range once.
     ///
     /// # Errors
     ///
-    /// Fails when `b` is above 32.
-    pub fn pruned(seed: Seed, b: u32) -> Result<Self, Error> {
-        let expanded =
-            LeanXmssExpandedSecretKey::pruned(&seed, b).ok_or(Error::InvalidXmssPruning { b })?;
+    /// Fails when the range is empty.
+    pub fn pruned(seed: Seed, leaf_indices: RangeInclusive<LeafIndex>) -> Result<Self, Error> {
+        let (first, last) = (*leaf_indices.start(), *leaf_indices.end());
+        let expanded = LeanXmssExpandedSecretKey::pruned(&seed, leaf_indices)
+            .ok_or(Error::InvalidXmssRange { first, last })?;
         Ok(Self { seed, expanded })
     }
 
     /// Decodes a key from its 32-byte seed, as slowly as [`Self::generate`].
     ///
-    /// This builds the full key. Restore a pruned key with [`Self::pruned`] or from its cache.
+    /// The bytes of [`Self::to_bytes`] are the seed alone, so this builds the specification's key:
+    /// a pruned key is restored by [`Self::pruned`] with its range, or from its cache.
     ///
     /// # Errors
     ///
@@ -192,7 +195,7 @@ impl SecretKey {
     }
 
     /// Encodes the key's cache: its range, then the lowest level of its tree it stores, 80 MiB
-    /// for the full key.
+    /// for the specification's key.
     ///
     /// The bytes hold no secret. [`Self::from_cache_bytes`] loads them in place of building
     /// the tree again.
@@ -227,7 +230,7 @@ impl SecretKey {
         PublicKey(self.expanded.public_key())
     }
 
-    /// The leaf indices the key signs at: `0..=2^b - 1`.
+    /// The leaf indices the key signs at: every one unless [`pruned`](Self::pruned).
     #[must_use]
     pub fn leaf_indices(&self) -> RangeInclusive<LeafIndex> {
         self.expanded.leaf_indices()

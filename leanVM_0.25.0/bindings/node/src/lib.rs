@@ -164,13 +164,13 @@ impl XmssSecretKey {
         self.inner.public_key().to_bytes().to_vec().into()
     }
 
-    /// The first leaf index the key signs at: always 0.
+    /// The first leaf index the key signs at: 0 unless pruned.
     #[napi(getter)]
     pub fn first_leaf_index(&self) -> u32 {
         *self.inner.leaf_indices().start()
     }
 
-    /// The last leaf index the key signs at: `2^b - 1`.
+    /// The last leaf index the key signs at: `2^32 - 1` unless pruned.
     #[napi(getter)]
     pub fn last_leaf_index(&self) -> u32 {
         *self.inner.leaf_indices().end()
@@ -280,7 +280,8 @@ pub enum XmssKeySource {
     Seed(Vec<u8>),
     Pruned {
         seed: Vec<u8>,
-        b: f64,
+        first: f64,
+        last: f64,
     },
     Bytes(Vec<u8>),
     Cache {
@@ -305,8 +306,9 @@ impl Task for XmssKeyTask {
         native_work(|| match &self.source {
             XmssKeySource::Random => Ok(xmss::SecretKey::generate()),
             XmssKeySource::Seed(seed) => Ok(xmss::SecretKey::from_seed(array(seed, "seed")?)),
-            XmssKeySource::Pruned { seed, b } => {
-                xmss::SecretKey::pruned(array(seed, "seed")?, uint32(*b, "b")?).map_err(api_error)
+            XmssKeySource::Pruned { seed, first, last } => {
+                let leaf_indices = uint32(*first, "first")?..=uint32(*last, "last")?;
+                xmss::SecretKey::pruned(array(seed, "seed")?, leaf_indices).map_err(api_error)
             }
             XmssKeySource::Bytes(bytes) => xmss::SecretKey::from_bytes(bytes).map_err(api_error),
             XmssKeySource::Cache {
@@ -621,10 +623,11 @@ pub fn xmss_secret_key_from_seed(env: &Env, seed: Buffer) -> Result<XmssKeyPromi
 pub fn xmss_secret_key_from_seed_pruned(
     env: &Env,
     seed: Buffer,
-    b: f64,
+    first: f64,
+    last: f64,
 ) -> Result<XmssKeyPromise<'_>> {
     let seed = seed.to_vec();
-    xmss_key(env, XmssKeySource::Pruned { seed, b })
+    xmss_key(env, XmssKeySource::Pruned { seed, first, last })
 }
 
 #[napi(ts_return_type = "Promise<XmssSecretKey>")]
