@@ -5,6 +5,7 @@ edition.workspace = true
 publish = false
 
 [features]
+metal-verify = ["metal-chains"]
 metal-chains = ["std", "dep:metal-runtime"]
 metal = ["std", "dep:metal-runtime"]
 metal-trial = ["metal"]
@@ -30,3 +31,7 @@ rand.workspace = true
 name = "lean_xmss"
 path = "tests/lean_xmss/main.rs"
 required-features = ["std"]
+
+[[example]]
+name = "metal_xmss"
+required-features = ["metal-trial", "metal-timings", "metal-chains"]

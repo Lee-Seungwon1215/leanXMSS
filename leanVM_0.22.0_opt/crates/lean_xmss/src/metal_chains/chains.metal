@@ -12,7 +12,8 @@ inline void complete_chain(device const VerifyInput* inputs, device ulong2* valu
     device const VerifyInput& row = inputs[job / 64u];
     uint from = row.digits[i];
     if (from == 3u) return;
-    ulong2 v = values[job];
+    const uint slot = row.reserved == 0 ? job : i * row.reserved + job / 64u;
+    ulong2 v = values[slot];
     // As in wots::chain_input, the chain index is a little-endian u128 after the digest.
     for (; from < 3u; ++from) {
         STATE_DECL
@@ -24,7 +25,7 @@ inline void complete_chain(device const VerifyInput* inputs, device ulong2* valu
         KECCAK_F()
         v = ulong2(a0, a1);
     }
-    values[job] = v;
+    values[slot] = v;
 }
 
 kernel void verify_flat(device const VerifyInput* inputs [[buffer(0)]], device ulong2* values [[buffer(1)]],

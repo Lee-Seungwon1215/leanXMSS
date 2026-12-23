@@ -1,19 +1,25 @@
 //! Opt-in WOTS+C chain recovery for direct verification on macOS.
 //! Each host thread owns its buffers. Pipelines and the command queue use the shared runtime.
 use crate::{
-    CHAIN_LEN, Digest, LeafIndex, LeanXmssPublicKey, LeanXmssSignature, Message, N, PublicParam, TARGET_SUM, V, W,
-    scheme::verify_path, verify, wots,
+    CHAIN_LEN, Digest, LOG_LIFETIME, LeafIndex, LeanXmssPublicKey, LeanXmssSignature, Message, N, PublicParam,
+    TARGET_SUM, V, W, scheme::verify_path, verify, wots,
 };
 use metal_runtime::{Buffer, BufferBinding, Dispatch, Kernel, MTLBuffer, MTLSize, MetalRuntime};
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
+mod post;
+pub use post::Finish;
+use post::Post;
+
 const SOURCE: &str = concat!(
     include_str!("metal_wots/wots.metal"),
     "\n",
-    include_str!("metal_chains/chains.metal")
+    include_str!("metal_chains/chains.metal"),
+    "\n",
+    include_str!("metal_chains/post.metal")
 );
-const _: () = assert!(N == 16 && V == 64 && W == 2 && CHAIN_LEN == 4 && TARGET_SUM == 133);
+const _: () = assert!(N == 16 && V == 64 && W == 2 && CHAIN_LEN == 4 && TARGET_SUM == 133 && LOG_LIFETIME == 32);
 
 pub type Vote = (LeanXmssPublicKey, Message, LeanXmssSignature);
 pub type Ends = [Digest; V];
@@ -89,6 +95,7 @@ struct Header {
     pp: PublicParam,
     leaf: LeafIndex,
     digits: [u8; V],
+    // Zero for vote-major storage. Otherwise this is the stride between chain ends.
     reserved: u32,
 }
 const _: () = assert!(size_of::<Header>() == 88 && size_of::<Ends>() == 1024);
@@ -102,6 +109,7 @@ struct Context {
     values: Buffer,
     jobs: Option<Buffer>,
     buckets: [Vec<u32>; 3],
+    post: Option<Post>,
 }
 
 thread_local! {
@@ -139,6 +147,25 @@ pub fn pipeline(variant: Variant) -> Result<Pipeline, String> {
 /// # Errors
 /// Rejects invalid grids and reports device, pipeline and allocation failures.
 pub fn prepare(variant: Variant, group: usize, capacity: usize) -> Result<(), String> {
+    select(variant, group, capacity, None)
+}
+
+/// Selects the hashes to run on Metal after chain recovery in `verify_batch`.
+/// Single verification and `recover` still return chain ends to the CPU.
+///
+/// # Errors
+/// Returns an invalid grid or pipeline error without changing the current configuration.
+pub fn prepare_verify(
+    variant: Variant,
+    group: usize,
+    capacity: usize,
+    finish: Finish,
+    tail_group: usize,
+) -> Result<(), String> {
+    select(variant, group, capacity, Some((finish, tail_group)))
+}
+
+fn select(variant: Variant, group: usize, capacity: usize, tail: Option<(Finish, usize)>) -> Result<(), String> {
     let runtime = MetalRuntime::global()?;
     let kernel = runtime.load_kernel(SOURCE, variant.kernel())?;
     if capacity == 0 || capacity > u32::MAX as usize / V || group == 0 || group > kernel.max_threads_per_group() {
@@ -157,6 +184,7 @@ pub fn prepare(variant: Variant, group: usize, capacity: usize) -> Result<(), St
         jobs: indexed
             .then(|| runtime.shared_buffer(capacity * V * size_of::<u32>()))
             .transpose()?,
+        post: tail.map(|(finish, t)| Post::new(finish, t, capacity)).transpose()?,
         buckets: std::array::from_fn(|i| {
             if indexed && (variant == Variant::Sorted || i == 0) {
                 Vec::with_capacity(capacity * V)
@@ -180,13 +208,34 @@ fn extent(width: usize) -> MTLSize {
 
 impl Context {
     fn run(&mut self, inputs: &[Input<'_>], out: &mut [Ends]) -> Result<(), String> {
-        if inputs.len() != out.len() || inputs.len() > self.capacity {
+        if inputs.len() != out.len() {
+            return Err("chain input and output lengths differ".into());
+        }
+        self.execute(inputs, Some(out), &[]).map(|_| ())
+    }
+
+    fn execute(
+        &mut self,
+        inputs: &[Input<'_>],
+        out: Option<&mut [Ends]>,
+        paths: &[&[Digest; LOG_LIFETIME]],
+    ) -> Result<Vec<Digest>, String> {
+        SAMPLE.set(None);
+        if inputs.len() > self.capacity {
             return Err("invalid WOTS chain batch size".into());
         }
-        SAMPLE.set(None);
         if inputs.is_empty() {
-            return Ok(());
+            return Ok(Vec::new());
         }
+        let post = if out.is_none() {
+            if inputs.len() != paths.len() {
+                return Err("invalid path count".into());
+            }
+            Some(self.post.as_ref().ok_or("missing Metal verification pipeline")?)
+        } else {
+            None
+        };
+        let columns = post.is_some_and(Post::column_values);
         let headers = self.headers.contents().cast::<Header>().as_ptr();
         let values = self.values.contents().cast::<Ends>().as_ptr();
         for bucket in &mut self.buckets {
@@ -197,12 +246,19 @@ impl Context {
                 pp: *input.pp,
                 leaf: input.leaf,
                 digits: input.digits,
-                reserved: 0,
+                reserved: if columns { inputs.len() as u32 } else { 0 },
             };
             // SAFETY: the row lies in both allocations. Previous submissions completed before returning.
             unsafe {
                 headers.add(row).write(header);
-                values.add(row).write(*input.values);
+                if columns {
+                    let column = values.cast::<Digest>();
+                    for (i, value) in input.values.iter().enumerate() {
+                        column.add(i * inputs.len() + row).write(*value);
+                    }
+                } else {
+                    values.add(row).write(*input.values);
+                }
             }
             if self.jobs.is_some() {
                 for (i, &digit) in input.digits.iter().enumerate() {
@@ -246,7 +302,12 @@ impl Context {
             };
             // SAFETY: dispatchThreads launches the exact grid, each chain has one writer and no barrier.
             // Buffer 1 already contains every input, including the unchanged ends of zero-step chains.
-            let gpu = unsafe { metal_runtime::submit(&[pass]) }?;
+            let gpu = if let Some(tail) = post {
+                tail.dispatch(&pass, &self.headers, &self.values, paths)?
+            } else {
+                // SAFETY: the checked grid and bindings belong to this thread.
+                unsafe { metal_runtime::submit(&[pass]) }?
+            };
             if !(gpu.start.is_finite() && gpu.end.is_finite() && gpu.start > 0.0 && gpu.end > gpu.start) {
                 return Err(format!("invalid GPU time interval {gpu:?}"));
             }
@@ -256,9 +317,18 @@ impl Context {
                 gpu_ns: ((gpu.end - gpu.start) * 1e9).round() as u64,
             }));
         }
-        // SAFETY: every row was initialized above and the single submission has completed.
-        unsafe { out.as_mut_ptr().copy_from_nonoverlapping(values, out.len()) };
-        Ok(())
+        if let Some(out) = out {
+            // SAFETY: every row was initialized, and run checked the destination length.
+            unsafe { out.as_mut_ptr().copy_from_nonoverlapping(values, out.len()) };
+            Ok(Vec::new())
+        } else if let Some(tail) = post {
+            if threads == 0 {
+                return Err("no work for an accepted codeword".into());
+            }
+            Ok(tail.results(inputs.len()))
+        } else {
+            Err("missing Metal output buffer".into())
+        }
     }
 }
 
@@ -316,6 +386,20 @@ pub fn verify_batch(votes: &[Vote]) -> Result<Vec<bool>, String> {
             inputs.push(input);
         }
     }
+    if let Some(finish) = CONTEXT.with_borrow(|c| c.as_ref()?.post.as_ref().map(|tail| tail.finish)) {
+        let paths: Vec<_> = positions.iter().map(|&i| &votes[i].2.path).collect();
+        let results = CONTEXT.with_borrow_mut(|c| c.as_mut().unwrap().execute(&inputs, None, &paths))?;
+        let mut valid = vec![false; votes.len()];
+        for (i, d) in positions.into_iter().zip(results) {
+            let (pk, _, sig) = &votes[i];
+            valid[i] = if finish == Finish::Leaf {
+                verify_path(pk, sig, d)
+            } else {
+                d == pk.merkle_root
+            };
+        }
+        return Ok(valid);
+    }
     let mut ends = vec![[[0; N]; V]; inputs.len()];
     recover(&inputs, &mut ends)?;
     let mut valid = vec![false; votes.len()];
@@ -325,6 +409,9 @@ pub fn verify_batch(votes: &[Vote]) -> Result<Vec<bool>, String> {
     }
     Ok(valid)
 }
+
+#[cfg(test)]
+mod batch_tests;
 
 #[cfg(test)]
 mod tests {
