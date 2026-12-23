@@ -4,15 +4,16 @@
 static ALLOCATOR: allocator::Jemalloc = allocator::Jemalloc;
 
 use clap::{Parser, Subcommand};
-use dispatch::TieredProver as P;
+use experimental_dispatch::ExperimentalProver;
+use stable_lean_vm_core::StableProver;
 
 mod benchmark;
 mod fibonacci;
 mod report;
 mod signing;
 
-/// Run the CLI's command.
-fn run(cli: Cli) {
+/// Run the CLI's command on prover `P`.
+fn run<P: isa::Prover>(cli: Cli) {
     P::set_num_threads(cli.threads);
     P::set_low_memory(cli.low_memory);
     P::init();
@@ -22,7 +23,7 @@ fn run(cli: Cli) {
     }
     match cli.command {
         Command::Aggregate { xmss, sphincs, blobs } => {
-            benchmark::run_aggregation(xmss, sphincs, blobs, cli.log_inv_rate, plan);
+            benchmark::run_aggregation::<P>(xmss, sphincs, blobs, cli.log_inv_rate, plan);
         }
         Command::Recursion {
             n,
@@ -31,7 +32,7 @@ fn run(cli: Cli) {
             blobs_per_leaf,
             leaf_log_inv_rate,
         } => {
-            benchmark::run_recursion(
+            benchmark::run_recursion::<P>(
                 n,
                 xmss_per_leaf,
                 sphincs_per_leaf,
@@ -42,9 +43,18 @@ fn run(cli: Cli) {
                 plan,
             );
         }
-        Command::Fibonacci { n } => fibonacci::run_fibonacci(n, cli.log_inv_rate, plan),
-        Command::Sign { xmss, sphincs, json } => signing::run_signing(xmss, sphincs, cli.threads, json, plan),
+        Command::Fibonacci { n } => fibonacci::run_fibonacci::<P>(n, cli.log_inv_rate, plan),
+        Command::Sign { xmss, sphincs, json } => signing::run_signing::<P>(xmss, sphincs, cli.threads, json, plan),
     }
+}
+
+/// Which of the two provers runs.
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Prover {
+    /// The stable prover.
+    Stable,
+    /// The experimental prover.
+    Experimental,
 }
 
 #[derive(Parser)]
@@ -76,13 +86,17 @@ struct Cli {
     #[arg(long, global = true, default_value_t = 0)]
     threads: usize,
 
-    /// Lower peak memory, slower proving (`lean_vm::set_low_memory`).
+    /// Lower peak memory, slower proving (`lean_vm::set_low_memory`), experimental prover only.
     #[arg(long, global = true)]
     low_memory: bool,
 
     /// Idle seconds before each measured pass.
     #[arg(long, global = true, default_value_t = 2)]
     cooldown: u64,
+
+    /// The prover to run, before the subcommand.
+    #[arg(long, value_enum)]
+    prover: Prover,
 
     #[command(subcommand)]
     command: Command,
@@ -154,6 +168,11 @@ enum Command {
 
 fn main() {
     let cli = Cli::parse();
-    eprintln!("prover tier: {:?}", dispatch::tier());
-    run(cli)
+    match cli.prover {
+        Prover::Stable => run::<StableProver>(cli),
+        Prover::Experimental => {
+            eprintln!("experimental prover tier: {:?}", experimental_dispatch::tier());
+            run::<ExperimentalProver>(cli)
+        }
+    }
 }

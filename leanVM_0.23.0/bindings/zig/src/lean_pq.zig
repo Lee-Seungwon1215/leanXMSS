@@ -2,11 +2,10 @@
 //! the VRF tree of the consensus `pq` feature.
 //!
 //! leanXMSS is stateful: a key signs at `2^32` leaf indices, and must never sign two different
-//! messages at the same leaf index. leanSPHINCS is stateless: a key signs at most 130,687
-//! messages. Building a key hashes the first `2^10` one-time keys of the top tree, about 629
-//! thousand Keccak permutations, and the key keeps them for signing.
-//! Public keys and messages are 40 bytes; signatures are fixed-size byte arrays. A leanXMSS
-//! signature's first four bytes are its leaf index, big-endian. Secret keys, VRF
+//! messages at the same leaf index. leanSPHINCS is stateless: a key signs at most 340,000
+//! messages. Building a key, and each signature, hashes the first `2^10` one-time keys of the top
+//! tree, about 565 thousand Keccak permutations.
+//! Public keys and messages are 36 bytes; signatures are fixed-size byte arrays. Secret keys, VRF
 //! keys and aggregates own native handles, shared by every copy of the struct: `deinit` one copy
 //! once, then use none.
 const std = @import("std");
@@ -15,18 +14,18 @@ const c = @cImport({
     @cInclude("lean_pq_native.h");
 });
 
-pub const message_len = 40;
-pub const public_key_len = 40;
+pub const message_len = 36;
+pub const public_key_len = 36;
 pub const seed_len = 32;
 pub const xmss_secret_key_len = 32;
-pub const xmss_signature_len = 2264;
+pub const xmss_signature_len = 1894;
 pub const sphincs_secret_key_len = 32;
-pub const sphincs_signature_len = 6772;
-pub const vrf_root_len = 40;
-/// The slot's 40-byte secret, then its leaf's 32 40-byte siblings.
-pub const vrf_proof_len = 1320;
-/// The most child aggregates one `Aggregate.create` call accepts. The size budget admits fewer.
-pub const max_children = c.LPQ_MAX_CHILDREN;
+pub const sphincs_signature_len = 5646;
+pub const vrf_root_len = 36;
+/// The slot's 36-byte secret, then its leaf's 32 36-byte siblings.
+pub const vrf_proof_len = 1188;
+/// The most child aggregates one `Aggregate.create` call accepts.
+pub const max_children = 16;
 
 pub const PublicKey = [public_key_len]u8;
 pub const Message = [message_len]u8;
@@ -69,9 +68,9 @@ pub const Claim = extern struct {
 };
 
 comptime {
-    std.debug.assert(@sizeOf(XmssSignedMessage) == 2344);
-    std.debug.assert(@sizeOf(SphincsSignedMessage) == 6852);
-    std.debug.assert(@sizeOf(Claim) == 80);
+    std.debug.assert(@sizeOf(XmssSignedMessage) == 1966);
+    std.debug.assert(@sizeOf(SphincsSignedMessage) == 5718);
+    std.debug.assert(@sizeOf(Claim) == 72);
 }
 
 /// Starts the prover on `threads` threads (0: one per physical core). Fails if the prover already runs
@@ -111,7 +110,7 @@ pub const XmssSecretKey = struct {
     handle: *c.lpq_xmss_secret_key,
 
     /// A fresh key from the operating system's randomness. Hashes all `2^32` one-time keys, about
-    /// `266 * 2^32` Keccak permutations: keep its cache (`cacheToBytes`) to load it with
+    /// `237 * 2^32` Keccak permutations: keep its cache (`cacheToBytes`) to load it with
     /// `fromCacheBytes`.
     pub fn generate() Error!XmssSecretKey {
         var output: ?*c.lpq_xmss_secret_key = null;
@@ -125,16 +124,17 @@ pub const XmssSecretKey = struct {
         return fromBytes(&seed);
     }
 
-    /// A key with the leaf indices `0` to `2^b - 1` only, for testnets. Never use one seed with two
-    /// values of `b`. `error.NativeFailure` if `b > 32`.
-    pub fn fromSeedPruned(seed: Seed, b: u32) Error!XmssSecretKey {
+    /// A key over the leaf indices `first` to `last` only, both included, for testnets and custom
+    /// setups: its public key is not the specification's, so keep the range with the seed.
+    /// `error.NativeFailure` if `first > last`.
+    pub fn fromSeedPruned(seed: Seed, first: u32, last: u32) Error!XmssSecretKey {
         var output: ?*c.lpq_xmss_secret_key = null;
-        try checkStatus(c.lpq_xmss_secret_key_from_seed_pruned(&seed, seed.len, b, &output));
+        try checkStatus(c.lpq_xmss_secret_key_from_seed_pruned(&seed, seed.len, first, last, &output));
         return .{ .handle = output orelse return error.InvalidNativeEncoding };
     }
 
-    /// The full key from its 32-byte seed. As slow as `generate`. Restore a pruned key with
-    /// `fromSeedPruned` or from its cache.
+    /// The specification's key from its 32-byte seed, which is all `toBytes` returns. As slow as
+    /// `generate`. A pruned key is restored by `fromSeedPruned` with its range, or from its cache.
     pub fn fromBytes(data: []const u8) Error!XmssSecretKey {
         var output: ?*c.lpq_xmss_secret_key = null;
         try checkStatus(c.lpq_xmss_secret_key_from_bytes(bytesPtr(data), data.len, &output));
@@ -162,7 +162,7 @@ pub const XmssSecretKey = struct {
     }
 
     /// The key's cache, without any secret: its range, then the lowest level of its tree it stores
-    /// (80 MiB for the full key). The caller owns the returned slice.
+    /// (72 MiB for the specification's key). The caller owns the returned slice.
     pub fn cacheToBytes(self: *const XmssSecretKey, allocator: std.mem.Allocator) (Error || std.mem.Allocator.Error)![]u8 {
         var output: c.lpq_buffer = .{ .data = null, .len = 0 };
         try checkStatus(c.lpq_xmss_secret_key_cache_to_bytes(self.handle, &output));
@@ -175,7 +175,7 @@ pub const XmssSecretKey = struct {
         return takeFixed(public_key_len, output);
     }
 
-    /// The leaf indices the key signs at: `0` to `2^b - 1`.
+    /// Every leaf index unless pruned.
     pub fn leafIndices(self: *const XmssSecretKey) Error!XmssLeafIndices {
         var range: XmssLeafIndices = undefined;
         try checkStatus(c.lpq_xmss_secret_key_leaf_indices(self.handle, &range.first, &range.last));
@@ -192,8 +192,6 @@ pub const XmssSecretKey = struct {
 };
 
 /// Returns `error.InvalidSignature` when `signature` is not `public_key`'s signature of `message`.
-/// The native verifier reads all three buffers in place: keep them readable and unchanged, by every
-/// thread, until the call returns, or pass copies the call alone owns.
 pub fn xmssVerify(public_key: PublicKey, message: Message, signature: *const XmssSignature) Error!void {
     try checkVerification(c.lpq_xmss_verify(&public_key, public_key.len, &message, message.len, signature, signature.len));
 }
@@ -421,14 +419,7 @@ pub const Aggregate = struct {
     }
 };
 
-/// Called on every status, so linking another ABI revision fails in every optimize mode: a
-/// `comptime` reference would emit no symbol outside Debug.
-fn checkAbi() void {
-    c.lpq_abi_5();
-}
-
 fn checkStatus(status: i32) Error!void {
-    checkAbi();
     return switch (status) {
         0 => {},
         1 => error.NativeFailure,
@@ -438,7 +429,6 @@ fn checkStatus(status: i32) Error!void {
 }
 
 fn checkVerification(status: i32) Error!void {
-    checkAbi();
     return switch (status) {
         0 => {},
         1 => error.InvalidSignature,

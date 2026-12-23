@@ -1,3 +1,8 @@
+// jemalloc configured for proving.
+#[cfg(unix)]
+#[global_allocator]
+static ALLOCATOR: allocator::Jemalloc = allocator::Jemalloc;
+
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{mpsc, Arc};
 use std::thread;
@@ -60,14 +65,14 @@ fn invalid_arg(reason: String) -> Error {
     Error::new(Status::InvalidArg, reason)
 }
 
-fn array<const N: usize>(bytes: &[u8], what: &str) -> Result<[u8; N]> {
+fn bytes32(bytes: &[u8], what: &str) -> Result<[u8; 32]> {
     bytes
         .try_into()
-        .map_err(|_| invalid_arg(format!("{what} must be {N} bytes, got {}", bytes.len())))
+        .map_err(|_| invalid_arg(format!("{what} must be 32 bytes, got {}", bytes.len())))
 }
 
 fn to_message(bytes: &[u8]) -> Result<Message> {
-    array(bytes, "message")
+    bytes32(bytes, "message")
 }
 
 /// JavaScript numbers are doubles; reject anything that is not exactly a `u32` rather than
@@ -164,13 +169,13 @@ impl XmssSecretKey {
         self.inner.public_key().to_bytes().to_vec().into()
     }
 
-    /// The first leaf index the key signs at: always 0.
+    /// The first leaf index the key signs at: 0 unless pruned.
     #[napi(getter)]
     pub fn first_leaf_index(&self) -> u32 {
         *self.inner.leaf_indices().start()
     }
 
-    /// The last leaf index the key signs at: `2^b - 1`.
+    /// The last leaf index the key signs at: `2^32 - 1` unless pruned.
     #[napi(getter)]
     pub fn last_leaf_index(&self) -> u32 {
         *self.inner.leaf_indices().end()
@@ -280,7 +285,8 @@ pub enum XmssKeySource {
     Seed(Vec<u8>),
     Pruned {
         seed: Vec<u8>,
-        b: f64,
+        first: f64,
+        last: f64,
     },
     Bytes(Vec<u8>),
     Cache {
@@ -304,9 +310,10 @@ impl Task for XmssKeyTask {
     fn compute(&mut self) -> Result<Self::Output> {
         native_work(|| match &self.source {
             XmssKeySource::Random => Ok(xmss::SecretKey::generate()),
-            XmssKeySource::Seed(seed) => Ok(xmss::SecretKey::from_seed(array(seed, "seed")?)),
-            XmssKeySource::Pruned { seed, b } => {
-                xmss::SecretKey::pruned(array(seed, "seed")?, uint32(*b, "b")?).map_err(api_error)
+            XmssKeySource::Seed(seed) => Ok(xmss::SecretKey::from_seed(bytes32(seed, "seed")?)),
+            XmssKeySource::Pruned { seed, first, last } => {
+                let leaf_indices = uint32(*first, "first")?..=uint32(*last, "last")?;
+                xmss::SecretKey::pruned(bytes32(seed, "seed")?, leaf_indices).map_err(api_error)
             }
             XmssKeySource::Bytes(bytes) => xmss::SecretKey::from_bytes(bytes).map_err(api_error),
             XmssKeySource::Cache {
@@ -315,7 +322,7 @@ impl Task for XmssKeyTask {
                 cache,
             } => {
                 let public_key = xmss::PublicKey::from_bytes(public_key).map_err(api_error)?;
-                xmss::SecretKey::from_cache_bytes(array(seed, "seed")?, &public_key, cache)
+                xmss::SecretKey::from_cache_bytes(bytes32(seed, "seed")?, &public_key, cache)
                     .map_err(api_error)
             }
         })
@@ -369,7 +376,9 @@ impl Task for SphincsKeyTask {
     fn compute(&mut self) -> Result<Self::Output> {
         native_work(|| match &self.source {
             SphincsKeySource::Random => Ok(sphincs::SecretKey::generate()),
-            SphincsKeySource::Seed(seed) => Ok(sphincs::SecretKey::from_seed(array(seed, "seed")?)),
+            SphincsKeySource::Seed(seed) => {
+                Ok(sphincs::SecretKey::from_seed(bytes32(seed, "seed")?))
+            }
             SphincsKeySource::Bytes(bytes) => {
                 sphincs::SecretKey::from_bytes(bytes).map_err(api_error)
             }
@@ -406,7 +415,7 @@ impl Task for SphincsSignTask {
 
 pub enum VrfKeySource {
     Whole,
-    Range { first: f64, last: f64 },
+    Range { start: f64, end: f64 },
     Cache { cache: Vec<u8>, root: Vec<u8> },
 }
 
@@ -420,15 +429,15 @@ impl Task for VrfKeyTask {
     type JsValue = VrfKey;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        let seed = array(&self.seed, "seed")?;
+        let seed = bytes32(&self.seed, "seed")?;
         match &self.source {
             VrfKeySource::Whole => Ok(vrf::Key::new(seed)),
-            VrfKeySource::Range { first, last } => {
-                let slots = uint32(*first, "first")?..=uint32(*last, "last")?;
+            VrfKeySource::Range { start, end } => {
+                let slots = uint32(*start, "start")?..uint32(*end, "end")?;
                 vrf::Key::pruned(seed, slots).map_err(api_error)
             }
             VrfKeySource::Cache { cache, root } => {
-                let root = array(root, "root")?;
+                let root = bytes32(root, "root")?;
                 native_work(|| vrf::Key::from_cache_bytes(seed, &root, cache).map_err(api_error))
             }
         }
@@ -451,24 +460,6 @@ impl Task for SetupTask {
 
     fn compute(&mut self) -> Result<Self::Output> {
         lean_pq::setup(uint32(self.threads, "threads")? as usize).map_err(api_error)
-    }
-
-    fn resolve(&mut self, _: Env, output: Self::Output) -> Result<Self::JsValue> {
-        Ok(output)
-    }
-}
-
-pub struct WarmMemoryTask {
-    bytes: f64,
-}
-
-impl Task for WarmMemoryTask {
-    type Output = ();
-    type JsValue = ();
-
-    fn compute(&mut self) -> Result<Self::Output> {
-        let bytes = uint53(self.bytes, "bytes")? as usize;
-        lean_pq::warm_memory(bytes).map_err(api_error)
     }
 
     fn resolve(&mut self, _: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -589,14 +580,6 @@ pub fn set_low_memory(on: bool) {
     lean_pq::set_low_memory(on);
 }
 
-/// Prepares `bytes` of memory so that the next aggregation runs faster. The memory stays until 12
-/// seconds after that aggregation ends. Call `setup` first to choose the thread count. Does nothing
-/// on Windows.
-#[napi(ts_return_type = "Promise<void>")]
-pub fn warm_memory(env: &Env, bytes: f64) -> Result<Object<'_>> {
-    on_own_thread(env, WarmMemoryTask { bytes })
-}
-
 #[napi(ts_return_type = "Promise<void>")]
 pub fn setup(env: &Env, threads: Option<f64>) -> Result<Object<'_>> {
     on_own_thread(
@@ -621,10 +604,11 @@ pub fn xmss_secret_key_from_seed(env: &Env, seed: Buffer) -> Result<XmssKeyPromi
 pub fn xmss_secret_key_from_seed_pruned(
     env: &Env,
     seed: Buffer,
-    b: f64,
+    first: f64,
+    last: f64,
 ) -> Result<XmssKeyPromise<'_>> {
     let seed = seed.to_vec();
-    xmss_key(env, XmssKeySource::Pruned { seed, b })
+    xmss_key(env, XmssKeySource::Pruned { seed, first, last })
 }
 
 #[napi(ts_return_type = "Promise<XmssSecretKey>")]
@@ -720,14 +704,14 @@ pub fn vrf_key_from_seed(env: &Env, seed: Buffer) -> Result<Object<'_>> {
 pub fn vrf_key_from_seed_pruned(
     env: &Env,
     seed: Buffer,
-    first: f64,
-    last: f64,
+    start: f64,
+    end: f64,
 ) -> Result<Object<'_>> {
     on_own_thread(
         env,
         VrfKeyTask {
             seed: seed.to_vec(),
-            source: VrfKeySource::Range { first, last },
+            source: VrfKeySource::Range { start, end },
         },
     )
 }
@@ -749,7 +733,7 @@ pub fn vrf_key_from_cache_bytes(
 
 #[napi(catch_unwind)]
 pub fn vrf_verify(root: Buffer, slot: f64, proof: Buffer) -> Result<()> {
-    let root = array(&root, "root")?;
+    let root = bytes32(&root, "root")?;
     let slot = uint53(slot, "slot")?;
     let proof: &[u8; vrf::PROOF_LEN] = proof.as_ref().try_into().map_err(|_| {
         invalid_arg(format!(
@@ -758,8 +742,8 @@ pub fn vrf_verify(root: Buffer, slot: f64, proof: Buffer) -> Result<()> {
             proof.len()
         ))
     })?;
-    let (values, _) = proof.as_chunks::<{ vrf::VALUE_LEN }>();
-    let proof: vrf::Proof = values.try_into().expect("a proof is 32 values");
+    let (nodes, _) = proof.as_chunks::<32>();
+    let proof: vrf::Proof = nodes.try_into().expect("a proof is 32 nodes");
     vrf::verify(&root, slot, &proof).map_err(api_error)
 }
 

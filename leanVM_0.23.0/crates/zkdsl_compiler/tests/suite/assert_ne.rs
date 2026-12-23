@@ -3,9 +3,9 @@
 //! conflict on `p` being the assertion. Sound whatever the hint: `x = 0` forces
 //! `p = 0`, which cannot then be set to `1`. Three rows and no `JUMP`.
 
-use crate::common::{compile, prove_and_verify};
-use lean_vm_core::cpu::Op;
-use primitives::field::{F64, F192, g_pow};
+use crate::common::compile;
+use lean_vm_core::cpu::{Op, prove, verify};
+use primitives::field::{F64, F128, g_pow};
 use zkdsl_compiler::parse;
 
 /// Honest inequality over runtime values: prove + verify pass.
@@ -23,8 +23,10 @@ def main():
     p[GEN] = x
     return
 ";
-    let want = [F192::from(g_pow(12)), F192::from(g_pow(5))];
-    prove_and_verify(src, &[], want);
+    let program = compile(&parse(src).expect("parse"));
+    let want = [F128::from(g_pow(12)), F128::from(g_pow(5))];
+    let (proof, _) = prove(&program, &[], want, lean_vm_core::pcs::TEST_LOG_INV_RATE).unwrap();
+    verify(&program, &want, &proof).expect("inequality program verifies");
 }
 
 /// `assert a != b` inside a `mul_range` body: the check is emitted once per
@@ -42,8 +44,10 @@ def main():
     p[GEN] = 7
     return
 ";
-    let want = [F192::from(F64(5)), F192::from(F64(7))];
-    prove_and_verify(src, &[], want);
+    let program = compile(&parse(src).expect("parse"));
+    let want = [F128::from(F64(5)), F128::from(F64(7))];
+    let (proof, _) = prove(&program, &[], want, lean_vm_core::pcs::TEST_LOG_INV_RATE).unwrap();
+    verify(&program, &want, &proof).expect("loop inequality verifies");
 }
 
 /// A compile-time-equal literal pair (e.g. after `Const`-arg substitution) is a

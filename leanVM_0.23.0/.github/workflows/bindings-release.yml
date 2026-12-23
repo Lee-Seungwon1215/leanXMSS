@@ -24,8 +24,8 @@ env:
     3.15
   # Where the Linux jobs put the checkers of their runner's architecture (elf-verifier's on x86-64,
   # elf-verifier-aarch64's on AArch64), which assert-proved-entry.sh reads from there.
-  CHECKERS: ${{ github.workspace }}/formal/Proofs/lean_sig_asm/.lake/build/bin
-  ASSERT_PROVED_ENTRY: ${{ github.workspace }}/formal/Proofs/lean_sig_asm/run/assert-proved-entry.sh
+  CHECKERS: ${{ github.workspace }}/formal/lean_sig_asm/.lake/build/bin
+  ASSERT_PROVED_ENTRY: ${{ github.workspace }}/formal/lean_sig_asm/run/assert-proved-entry.sh
 
 permissions:
   contents: read
@@ -43,15 +43,12 @@ jobs:
   # checkers they upload as `check-linked-elf-bins`, so a tag cannot publish with broken proofs.
   # These checkers are x86-64 programs: an AArch64 job reads the same checkers built on its own
   # architecture, `check-linked-elf-bins-aarch64` (elf-verifier-aarch64).
-  # Each Linux job that links a library or a program holding the proved leanSPHINCS and leanXMSS
-  # code checks the artifact it ships with the two checkers of its architecture
-  # (`check-linked-elf-*` and `check-linked-elf-xmss-*`), in the wrapper mode of the binary: the
-  # native library holds both wrappers of each scheme, the Python and Node.js extensions only
-  # `sphincs_verify_bool` and `xmss_verify_bool`, and the Go, Nim and Zig programs only
-  # `sphincs_verify_checked` and `xmss_verify_checked`. A job that runs the binary on a glibc
-  # runner also runs it under assert-proved-entry.sh, which fails unless the run enters the proved
-  # code.
-  # The same artifact checks cover the leanVM verifier; runtime checks decode an aggregate proof.
+  # Each Linux job that links a library or a program holding the proved code checks the artifact
+  # it ships with the checker of its architecture, in the wrapper mode of the binary: the native
+  # library holds both wrappers, the Python and Node.js extensions only `sphincs_verify_bool`, and
+  # the Go, Nim and Zig programs only `sphincs_verify_checked`. A job that runs the binary on a
+  # glibc runner also runs it under assert-proved-entry.sh, which fails unless the run enters the
+  # proved code.
   elf-verifier:
     name: leanSPHINCS proofs and ELF verifiers
     needs: proved-assembly
@@ -60,23 +57,14 @@ jobs:
       hosted: true
       cold: true
 
-  vm-elf-verifier:
-    name: leanVM proofs and ELF verifiers
-    uses: ./.github/workflows/vm-asm-proofs.yml
-    with:
-      hosted: true
-      cold: true
-
   elf-verifier-aarch64:
     name: ELF verifiers for AArch64 hosts
     uses: ./.github/workflows/linked-elf-checkers-aarch64.yml
-    with:
-      cold: true
 
   # Wheels for glibc Linux (manylinux2014), macOS and Windows.
   build:
     name: ${{ matrix.platform.runner }} / ${{ matrix.platform.target }}
-    needs: [proved-assembly, elf-verifier, vm-elf-verifier]
+    needs: [proved-assembly, elf-verifier]
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       fail-fast: false
@@ -140,21 +128,20 @@ jobs:
         if: runner.os == 'Linux' && matrix.platform.target == 'x86_64'
         run: sh scripts/check-tiers dist/*.whl
       - if: runner.os == 'Linux'
-        uses: ./.github/actions/download-linked-elf-checkers
+        uses: actions/download-artifact@v4
         with:
+          name: check-linked-elf-bins
           path: ${{ runner.temp }}/elf-verifiers
-      - name: Check proved leanSPHINCS, leanXMSS and leanVM ELFs in Linux wheels (pure Lean)
+      - name: Check proved leanSPHINCS ELF in Linux wheels (pure Lean)
         if: runner.os == 'Linux'
-        env:
-          CHECKER: ${{ matrix.platform.target == 'aarch64' && 'arm' || 'x64' }}
         run: |
+          bin="$RUNNER_TEMP/elf-verifiers/check-linked-elf-${{ matrix.platform.target == 'aarch64' && 'arm' || 'x64' }}"
+          chmod +x "$bin"
           tmp=$(mktemp -d)
           for whl in dist/*.whl; do
             rm -rf "${tmp:?}"/*
             unzip -q "$whl" 'py_lean_pq/*.so' -d "$tmp"
-            "$RUNNER_TEMP/elf-verifiers/check-linked-elf-$CHECKER" --wrappers bool "$tmp"/py_lean_pq/*.so
-            "$RUNNER_TEMP/elf-verifiers/check-linked-elf-xmss-$CHECKER" --wrappers bool "$tmp"/py_lean_pq/*.so
-            "$RUNNER_TEMP/elf-verifiers/check-linked-elf-vm-$CHECKER" "$tmp"/py_lean_pq/*.so
+            "$bin" --wrappers bool "$tmp"/py_lean_pq/*.so
           done
           rm -rf "$tmp"
       - uses: actions/upload-artifact@v4
@@ -165,7 +152,7 @@ jobs:
   # musllinux wheels for Alpine and other musl distros, which would otherwise build the sdist.
   musllinux:
     name: musllinux / ${{ matrix.platform.target }}
-    needs: [proved-assembly, elf-verifier, vm-elf-verifier]
+    needs: [proved-assembly, elf-verifier]
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       fail-fast: false
@@ -200,20 +187,19 @@ jobs:
       - name: Check the CPU tiers are built in
         if: matrix.platform.target == 'x86_64'
         run: sh scripts/check-tiers dist/*.whl
-      - uses: ./.github/actions/download-linked-elf-checkers
+      - uses: actions/download-artifact@v4
         with:
+          name: check-linked-elf-bins
           path: ${{ runner.temp }}/elf-verifiers
-      - name: Check proved leanSPHINCS, leanXMSS and leanVM ELFs in musllinux wheels (pure Lean)
-        env:
-          CHECKER: ${{ matrix.platform.target == 'aarch64' && 'arm' || 'x64' }}
+      - name: Check proved leanSPHINCS ELF in musllinux wheels (pure Lean)
         run: |
+          bin="$RUNNER_TEMP/elf-verifiers/check-linked-elf-${{ matrix.platform.target == 'aarch64' && 'arm' || 'x64' }}"
+          chmod +x "$bin"
           tmp=$(mktemp -d)
           for whl in dist/*.whl; do
             rm -rf "${tmp:?}"/*
             unzip -q "$whl" 'py_lean_pq/*.so' -d "$tmp"
-            "$RUNNER_TEMP/elf-verifiers/check-linked-elf-$CHECKER" --wrappers bool "$tmp"/py_lean_pq/*.so
-            "$RUNNER_TEMP/elf-verifiers/check-linked-elf-xmss-$CHECKER" --wrappers bool "$tmp"/py_lean_pq/*.so
-            "$RUNNER_TEMP/elf-verifiers/check-linked-elf-vm-$CHECKER" "$tmp"/py_lean_pq/*.so
+            "$bin" --wrappers bool "$tmp"/py_lean_pq/*.so
           done
           rm -rf "$tmp"
       - uses: actions/upload-artifact@v4
@@ -224,7 +210,7 @@ jobs:
   # The source distribution pip builds where no wheel fits.
   sdist:
     name: sdist
-    needs: [elf-verifier, vm-elf-verifier]
+    needs: elf-verifier
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -258,19 +244,17 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/sdist"
           "$RUNNER_TEMP/sdist/bin/pip" install dist/py_lean_pq-*.tar.gz
           "$RUNNER_TEMP/sdist/bin/python" -c "import py_lean_pq"
-      - uses: ./.github/actions/download-linked-elf-checkers
+      - uses: actions/download-artifact@v4
         with:
+          name: check-linked-elf-bins
           path: ${{ runner.temp }}/elf-verifiers
       # The extension that pip built from the sdist, as the wheels' are checked.
-      - name: Check proved leanSPHINCS, leanXMSS and leanVM ELFs in the extension built from the sdist
+      - name: Check proved leanSPHINCS ELF in the extension built from the sdist (pure Lean)
         run: |
+          chmod +x "$RUNNER_TEMP/elf-verifiers/check-linked-elf-x64"
           set -- "$RUNNER_TEMP"/sdist/lib/python3*/site-packages/py_lean_pq/*.so
           [ "$#" -ge 1 ] && [ -f "$1" ]
-          for so in "$@"; do
-            "$RUNNER_TEMP/elf-verifiers/check-linked-elf-x64" --wrappers bool "$so"
-            "$RUNNER_TEMP/elf-verifiers/check-linked-elf-xmss-x64" --wrappers bool "$so"
-            "$RUNNER_TEMP/elf-verifiers/check-linked-elf-vm-x64" "$so"
-          done
+          for so in "$@"; do "$RUNNER_TEMP/elf-verifiers/check-linked-elf-x64" --wrappers bool "$so"; done
       - uses: actions/upload-artifact@v4
         with:
           name: wheels-sdist
@@ -309,13 +293,11 @@ jobs:
           python-version: ${{ matrix.python }}
           architecture: ${{ matrix.platform.python_arch }}
       - name: Check the extensions load without the Visual C++ runtime
-        env:
-          JOB_TOTAL: ${{ strategy.job-total }}
         run: |
           # One matrix row per wheel, so a wheel for an interpreter missing from the matrix fails here.
           set -- dist/*.whl
           printf '%s\n' "$@"
-          test "$#" -eq "$JOB_TOTAL"
+          test "$#" -eq "${{ strategy.job-total }}"
           python -m pip install pefile
           python bindings/python/scripts/check-windows-imports.py dist/*.whl
       - name: Install the wheel into a fresh virtualenv
@@ -326,11 +308,9 @@ jobs:
           "$venv/Scripts/python" -m pip install --only-binary :all: pytest
       - name: Sign, verify and aggregate through the installed wheel
         working-directory: ${{ runner.temp }}
-        env:
-          PYTHON_PLATFORM: ${{ matrix.platform.python_platform }}
         run: |
           python="$(cygpath -u "$RUNNER_TEMP")/venv/Scripts/python"
-          "$python" -c "import os, pathlib, sys, sysconfig, py_lean_pq; print(py_lean_pq.__file__, sysconfig.get_platform()); assert pathlib.Path(py_lean_pq.__file__).is_relative_to(sys.prefix); assert sysconfig.get_platform() == os.environ['PYTHON_PLATFORM']"
+          "$python" -c "import pathlib, sys, sysconfig, py_lean_pq; print(py_lean_pq.__file__, sysconfig.get_platform()); assert pathlib.Path(py_lean_pq.__file__).is_relative_to(sys.prefix); assert sysconfig.get_platform() == '${{ matrix.platform.python_platform }}'"
           "$python" -m pytest "$GITHUB_WORKSPACE/bindings/python/tests/test_lean_pq.py" -v
 
   # Installs each Linux wheel into a fresh virtualenv straight from the build artifacts (no index,
@@ -365,8 +345,7 @@ jobs:
             artifact: wheels-musllinux-aarch64
             container: python-alpine
     env:
-      SMOKE: import py_lean_pq as l; k = l.SphincsSecretKey.from_seed(bytes(32)); m = bytes(40); l.sphincs_verify(k.public_key, m, k.sign(m))
-      XMSS_SMOKE: import py_lean_pq as l; k = l.XmssSecretKey.from_seed_pruned(bytes(32), 3); m = bytes(40); l.xmss_verify(k.public_key, m, k.sign(m, 0))
+      SMOKE: import py_lean_pq as l; k = l.SphincsSecretKey.from_seed(bytes(32)); m = bytes(36); l.sphincs_verify(k.public_key, m, k.sign(m))
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -378,8 +357,9 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - if: matrix.container == ''
-        uses: ./.github/actions/download-linked-elf-checkers
+        uses: actions/download-artifact@v4
         with:
+          name: check-linked-elf-bins${{ runner.arch == 'ARM64' && '-aarch64' || '' }}
           path: ${{ env.CHECKERS }}
       - name: Install gdb
         if: matrix.container == ''
@@ -396,22 +376,15 @@ jobs:
       - name: Check the installed extension holds and enters the proved code
         if: matrix.container == ''
         working-directory: ${{ runner.temp }}
-        env:
-          CHECKER: ${{ matrix.checker }}
         run: |
           so=$(venv/bin/python -c "import py_lean_pq.py_lean_pq as m; print(m.__file__)")
-          "$CHECKERS/check-linked-elf-$CHECKER" --wrappers bool "$so"
-          "$CHECKERS/check-linked-elf-xmss-$CHECKER" --wrappers bool "$so"
+          chmod +x "$CHECKERS"/check-linked-elf-*
+          "$CHECKERS/check-linked-elf-${{ matrix.checker }}" --wrappers bool "$so"
           "$ASSERT_PROVED_ENTRY" --wrappers bool "$so" -- venv/bin/python -c "$SMOKE"
-          "$ASSERT_PROVED_ENTRY" --scheme xmss --wrappers bool "$so" -- venv/bin/python -c "$XMSS_SMOKE"
-          "$ASSERT_PROVED_ENTRY" --vm --checker "$CHECKERS/check-linked-elf-vm-$CHECKER" "$so" -- \
-            venv/bin/python "$GITHUB_WORKSPACE/bindings/python/scripts/aggregate-smoke.py"
       - name: Sign, verify and aggregate through the installed wheel (Alpine)
         if: matrix.container != ''
-        env:
-          PYTHON_VERSION: ${{ matrix.python }}
         run: |
-          docker run --rm -v "$PWD:/w:ro" -e SMOKE "python:$PYTHON_VERSION-alpine" sh -euc '
+          docker run --rm -v "$PWD:/w:ro" -e SMOKE "python:${{ matrix.python }}-alpine" sh -euc '
             cd /tmp
             python -m venv venv
             venv/bin/python -m pip install --only-binary :all: --no-index --find-links /w/dist py-lean-pq
@@ -484,25 +457,18 @@ jobs:
       - name: Install cargo-zigbuild
         run: cargo install cargo-zigbuild --version 0.24.1 --locked
       - name: Add Rust target support
-        run: rustup target add $RUST_TARGETS
-        env:
-          RUST_TARGETS: ${{ matrix.platform.rust_targets }}
+        run: rustup target add ${{ matrix.platform.rust_targets }}
       - name: Stage static native bridge
-        run: sh bindings/native/scripts/stage-static.sh "$PLATFORM_TARGET" "native/$BUNDLE_DIR"
-        env:
-          PLATFORM_TARGET: ${{ matrix.platform.target }}
-          BUNDLE_DIR: ${{ matrix.platform.bundle_dir }}
+        run: sh bindings/native/scripts/stage-static.sh ${{ matrix.platform.target }} native/${{ matrix.platform.bundle_dir }}
       - name: Check the CPU tiers are built in
         if: startsWith(matrix.platform.target, 'x86_64') && runner.os == 'Linux'
-        run: sh scripts/check-tiers "native/$BUNDLE_DIR/liblean_pq_native.a"
-        env:
-          BUNDLE_DIR: ${{ matrix.platform.bundle_dir }}
+        run: sh scripts/check-tiers native/${{ matrix.platform.bundle_dir }}/liblean_pq_native.a
       - name: Check proved leanSPHINCS object in Linux static archive
         if: contains(matrix.platform.target, '-linux-')
-        run: sh bindings/native/scripts/check-proved-objects.sh "native/$BUNDLE_DIR/liblean_pq_native.a" "$ARCH"
-        env:
-          ARCH: ${{ startsWith(matrix.platform.target, 'aarch64') && 'aarch64' || 'x86_64' }}
-          BUNDLE_DIR: ${{ matrix.platform.bundle_dir }}
+        run: >-
+          sh bindings/native/scripts/check-proved-objects.sh
+          native/${{ matrix.platform.bundle_dir }}/liblean_pq_native.a
+          ${{ startsWith(matrix.platform.target, 'aarch64') && 'aarch64' || 'x86_64' }}
       - uses: actions/upload-artifact@v4
         with:
           name: zig-native-${{ matrix.platform.bundle_dir }}
@@ -512,7 +478,7 @@ jobs:
   # The Zig package consumers add with `zig fetch --save URL`, attached to the GitHub release.
   zig-package:
     name: Zig package
-    needs: [zig-native, elf-verifier, vm-elf-verifier]
+    needs: [zig-native, elf-verifier]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -533,18 +499,17 @@ jobs:
           done
       - name: Build and run a consumer against the package
         run: LEAN_PQ_CONSUMER_OUT="$RUNNER_TEMP/zig-consumer" sh bindings/zig/scripts/consumer-smoke.sh "dist/lean-pq-zig-${RELEASE_TAG#bindings-v}.tar.gz"
-      - uses: ./.github/actions/download-linked-elf-checkers
+      - uses: actions/download-artifact@v4
         with:
+          name: check-linked-elf-bins
           path: ${{ env.CHECKERS }}
       - name: Install gdb
         run: '"$GITHUB_WORKSPACE/.github/scripts/apt-install.sh" --no-install-recommends gdb'
       - name: Check the consumer holds and enters the proved code
         run: |
+          chmod +x "$CHECKERS"/check-linked-elf-*
           "$CHECKERS/check-linked-elf-x64" --wrappers checked "$RUNNER_TEMP/zig-consumer"
-          "$CHECKERS/check-linked-elf-xmss-x64" --wrappers checked "$RUNNER_TEMP/zig-consumer"
           "$ASSERT_PROVED_ENTRY" --wrappers checked "$RUNNER_TEMP/zig-consumer" -- "$RUNNER_TEMP/zig-consumer"
-          "$ASSERT_PROVED_ENTRY" --scheme xmss --wrappers checked "$RUNNER_TEMP/zig-consumer" -- "$RUNNER_TEMP/zig-consumer"
-          "$ASSERT_PROVED_ENTRY" --vm --checker "$CHECKERS/check-linked-elf-vm-x64" "$RUNNER_TEMP/zig-consumer" -- "$RUNNER_TEMP/zig-consumer"
       - uses: actions/upload-artifact@v4
         with:
           name: zig-package
@@ -567,18 +532,17 @@ jobs:
           version: 0.16.0
       - name: Build and run a consumer against the package
         run: LEAN_PQ_CONSUMER_OUT="$RUNNER_TEMP/zig-consumer" sh bindings/zig/scripts/consumer-smoke.sh "dist/lean-pq-zig-${RELEASE_TAG#bindings-v}.tar.gz"
-      - uses: ./.github/actions/download-linked-elf-checkers
+      - uses: actions/download-artifact@v4
         with:
+          name: check-linked-elf-bins-aarch64
           path: ${{ env.CHECKERS }}
       - name: Install gdb
         run: '"$GITHUB_WORKSPACE/.github/scripts/apt-install.sh" --no-install-recommends gdb'
       - name: Check the consumer holds and enters the proved code
         run: |
+          chmod +x "$CHECKERS"/check-linked-elf-*
           "$CHECKERS/check-linked-elf-arm" --wrappers checked "$RUNNER_TEMP/zig-consumer"
-          "$CHECKERS/check-linked-elf-xmss-arm" --wrappers checked "$RUNNER_TEMP/zig-consumer"
           "$ASSERT_PROVED_ENTRY" --wrappers checked "$RUNNER_TEMP/zig-consumer" -- "$RUNNER_TEMP/zig-consumer"
-          "$ASSERT_PROVED_ENTRY" --scheme xmss --wrappers checked "$RUNNER_TEMP/zig-consumer" -- "$RUNNER_TEMP/zig-consumer"
-          "$ASSERT_PROVED_ENTRY" --vm --checker "$CHECKERS/check-linked-elf-vm-arm" "$RUNNER_TEMP/zig-consumer" -- "$RUNNER_TEMP/zig-consumer"
 
   # A Windows consumer of the same tarball, with Zig's native target (x86_64-windows-gnu).
   zig-windows:
@@ -653,7 +617,7 @@ jobs:
   # module's README tells users to, and checks the consumer it runs.
   go-consumer:
     name: Go consumer / ${{ matrix.runner }}
-    needs: [go-module, elf-verifier, elf-verifier-aarch64, vm-elf-verifier]
+    needs: [go-module, elf-verifier, elf-verifier-aarch64]
     strategy:
       fail-fast: false
       matrix:
@@ -672,8 +636,20 @@ jobs:
         with:
           go-version-file: bindings/go/go.mod
           cache: false
+      # The images ship Rust under ~/.cargo, and macOS images also put rustup's shims in Homebrew's
+      # bin. Remove both so the consumer builds with no Rust toolchain at all.
       - name: Remove the preinstalled Rust toolchain
-        run: sh .github/scripts/remove-rust-toolchain.sh
+        run: |
+          rm -rf "$HOME/.cargo" "$HOME/.rustup"
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew uninstall --ignore-dependencies --force rustup rust 2>/dev/null || true
+          fi
+          for tool in cargo rustc rustup; do
+            while path=$(command -v "$tool"); do
+              echo "removing $path"
+              rm -f "$path"
+            done
+          done
       - name: Build and run a consumer against the module
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
@@ -681,8 +657,9 @@ jobs:
           fi
           sh bindings/go/scripts/consumer-smoke.sh go-module "${RELEASE_TAG#bindings-v}"
       - if: runner.os == 'Linux'
-        uses: ./.github/actions/download-linked-elf-checkers
+        uses: actions/download-artifact@v4
         with:
+          name: check-linked-elf-bins${{ runner.arch == 'ARM64' && '-aarch64' || '' }}
           path: ${{ env.CHECKERS }}
       - name: Install gdb
         if: runner.os == 'Linux'
@@ -690,13 +667,9 @@ jobs:
       - name: Check the consumer holds and enters the proved code
         if: runner.os == 'Linux'
         run: |
-          "$CHECKERS/check-linked-elf-$CHECKER" --wrappers checked "$RUNNER_TEMP/go-consumer"
-          "$CHECKERS/check-linked-elf-xmss-$CHECKER" --wrappers checked "$RUNNER_TEMP/go-consumer"
+          chmod +x "$CHECKERS"/check-linked-elf-*
+          "$CHECKERS/check-linked-elf-${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm' || 'x64' }}" --wrappers checked "$RUNNER_TEMP/go-consumer"
           "$ASSERT_PROVED_ENTRY" --wrappers checked "$RUNNER_TEMP/go-consumer" -- "$RUNNER_TEMP/go-consumer"
-          "$ASSERT_PROVED_ENTRY" --scheme xmss --wrappers checked "$RUNNER_TEMP/go-consumer" -- "$RUNNER_TEMP/go-consumer"
-          "$ASSERT_PROVED_ENTRY" --vm --checker "$CHECKERS/check-linked-elf-vm-$CHECKER" "$RUNNER_TEMP/go-consumer" -- "$RUNNER_TEMP/go-consumer"
-        env:
-          CHECKER: ${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm' || 'x64' }}
 
   # Attaches the module's proxy files to the release, then has the Website workflow serve them.
   go-publish:
@@ -783,7 +756,7 @@ jobs:
   # consumer it runs.
   nim-consumer:
     name: Nim consumer / ${{ matrix.runner }}
-    needs: [nim-package, elf-verifier, elf-verifier-aarch64, vm-elf-verifier]
+    needs: [nim-package, elf-verifier, elf-verifier-aarch64]
     strategy:
       fail-fast: false
       matrix:
@@ -798,19 +771,32 @@ jobs:
         with:
           name: nim-package
           path: nim-package
-      - uses: jiro4989/setup-nim-action@ffdfa74c59695df1548c2048caf44dc1c60220a3 # v2.5.2
+      - uses: jiro4989/setup-nim-action@08957181dc5baf5f8446497598f798020a03e66a # v2.5.1
         with:
-          nim-version: 2.4.4
+          nim-version: 2.2.12
           repo-token: ${{ secrets.GITHUB_TOKEN }}
+      # The images ship Rust under ~/.cargo, and macOS images also put rustup's shims in Homebrew's
+      # bin. Remove both so the consumer builds with no Rust toolchain at all.
       - name: Remove the preinstalled Rust toolchain
-        run: sh .github/scripts/remove-rust-toolchain.sh
+        run: |
+          rm -rf "$HOME/.cargo" "$HOME/.rustup"
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew uninstall --ignore-dependencies --force rustup rust 2>/dev/null || true
+          fi
+          for tool in cargo rustc rustup; do
+            while path=$(command -v "$tool"); do
+              echo "removing $path"
+              rm -f "$path"
+            done
+          done
       - name: Build and run a consumer against the package
         run: |
           if [ "$RUNNER_OS" = Linux ]; then export LEAN_PQ_CONSUMER_OUT="$RUNNER_TEMP/nim-consumer"; fi
           sh bindings/nim/scripts/consumer-smoke.sh nim-package "${RELEASE_TAG#bindings-v}"
       - if: runner.os == 'Linux'
-        uses: ./.github/actions/download-linked-elf-checkers
+        uses: actions/download-artifact@v4
         with:
+          name: check-linked-elf-bins${{ runner.arch == 'ARM64' && '-aarch64' || '' }}
           path: ${{ env.CHECKERS }}
       - name: Install gdb
         if: runner.os == 'Linux'
@@ -818,13 +804,9 @@ jobs:
       - name: Check the consumer holds and enters the proved code
         if: runner.os == 'Linux'
         run: |
-          "$CHECKERS/check-linked-elf-$CHECKER" --wrappers checked "$RUNNER_TEMP/nim-consumer"
-          "$CHECKERS/check-linked-elf-xmss-$CHECKER" --wrappers checked "$RUNNER_TEMP/nim-consumer"
+          chmod +x "$CHECKERS"/check-linked-elf-*
+          "$CHECKERS/check-linked-elf-${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm' || 'x64' }}" --wrappers checked "$RUNNER_TEMP/nim-consumer"
           "$ASSERT_PROVED_ENTRY" --wrappers checked "$RUNNER_TEMP/nim-consumer" -- "$RUNNER_TEMP/nim-consumer"
-          "$ASSERT_PROVED_ENTRY" --scheme xmss --wrappers checked "$RUNNER_TEMP/nim-consumer" -- "$RUNNER_TEMP/nim-consumer"
-          "$ASSERT_PROVED_ENTRY" --vm --checker "$CHECKERS/check-linked-elf-vm-$CHECKER" "$RUNNER_TEMP/nim-consumer" -- "$RUNNER_TEMP/nim-consumer"
-        env:
-          CHECKER: ${{ matrix.runner == 'ubuntu-24.04-arm' && 'arm' || 'x64' }}
 
   nim-publish:
     name: Attach the Nim archives
@@ -842,13 +824,13 @@ jobs:
       - name: Attach to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: sh .github/scripts/attach-release-assets.sh nim-package/lean-pq-native-*
+        run: sh .github/scripts/attach-release-assets.sh nim-package/lean-pq-native-*.a
 
   # One Node.js addon per napi target (bindings/node/package.json `napi.targets`). The version is
   # stamped before building because the generated loader (index.js) bakes it in.
   node-build:
     name: Node.js build / ${{ matrix.platform.target }}
-    needs: [proved-assembly, elf-verifier, elf-verifier-aarch64, vm-elf-verifier]
+    needs: [proved-assembly, elf-verifier, elf-verifier-aarch64]
     runs-on: ${{ matrix.platform.runner }}
     strategy:
       fail-fast: false
@@ -905,9 +887,12 @@ jobs:
       - name: Install cargo-zigbuild
         if: endsWith(matrix.platform.target, '-musl') && matrix.platform.container == ''
         run: cargo install cargo-zigbuild --version 0.24.1 --locked
+      # llvm-tools provides llvm-objdump for the import check below.
       - name: Install cargo-xwin
         if: endsWith(matrix.platform.target, '-msvc')
-        run: cargo install cargo-xwin --version 0.23.1 --locked
+        run: |
+          rustup component add llvm-tools
+          cargo install cargo-xwin --version 0.23.1 --locked
       - name: Build
         working-directory: bindings/node
         env:
@@ -937,7 +922,7 @@ jobs:
           npm ci
           npx napi build --platform --release --target "$TARGET" ${BUILD_ARGS:+"$BUILD_ARGS"}
       # Static CRT check: the addon must load without the Visual C++ redistributable, so it may
-      # import system DLLs but no VCRUNTIME*.dll or MSVCP*.dll. It reads them with llvm-tools' llvm-objdump.
+      # import system DLLs but no VCRUNTIME*.dll or MSVCP*.dll.
       - name: Check the addon's DLL imports
         if: endsWith(matrix.platform.target, '-msvc')
         working-directory: bindings/node
@@ -954,17 +939,16 @@ jobs:
         if: startsWith(matrix.platform.target, 'x86_64') && runner.os == 'Linux'
         run: sh scripts/check-tiers bindings/node/lean_pq_node.*.node
       - if: contains(matrix.platform.target, '-linux-')
-        uses: ./.github/actions/download-linked-elf-checkers
+        uses: actions/download-artifact@v4
         with:
+          name: check-linked-elf-bins${{ runner.arch == 'ARM64' && '-aarch64' || '' }}
           path: ${{ runner.temp }}/elf-verifiers
-      - name: Check proved leanSPHINCS, leanXMSS and leanVM ELFs in Linux addon (pure Lean)
+      - name: Check proved leanSPHINCS ELF in Linux addon (pure Lean)
         if: contains(matrix.platform.target, '-linux-')
-        env:
-          CHECKER: ${{ startsWith(matrix.platform.target, 'aarch64') && 'arm' || 'x64' }}
         run: |
-          "$RUNNER_TEMP/elf-verifiers/check-linked-elf-$CHECKER" --wrappers bool bindings/node/lean_pq_node.*.node
-          "$RUNNER_TEMP/elf-verifiers/check-linked-elf-xmss-$CHECKER" --wrappers bool bindings/node/lean_pq_node.*.node
-          "$RUNNER_TEMP/elf-verifiers/check-linked-elf-vm-$CHECKER" bindings/node/lean_pq_node.*.node
+          bin="$RUNNER_TEMP/elf-verifiers/check-linked-elf-${{ startsWith(matrix.platform.target, 'aarch64') && 'arm' || 'x64' }}"
+          chmod +x "$bin"
+          "$bin" --wrappers bool bindings/node/lean_pq_node.*.node
       - uses: actions/upload-artifact@v4
         with:
           name: node-binding-${{ matrix.platform.target }}
@@ -1102,8 +1086,9 @@ jobs:
             sh "$@"
           fi
       - if: runner.os == 'Linux'
-        uses: ./.github/actions/download-linked-elf-checkers
+        uses: actions/download-artifact@v4
         with:
+          name: check-linked-elf-bins${{ runner.arch == 'ARM64' && '-aarch64' || '' }}
           path: ${{ env.CHECKERS }}
       - name: Install gdb
         if: runner.os == 'Linux' && matrix.platform.container == ''
@@ -1113,31 +1098,19 @@ jobs:
         env:
           PACKAGE: ${{ matrix.platform.package }}
           CONTAINER: ${{ matrix.platform.container }}
-          CHECKER: ${{ matrix.platform.checker }}
         run: |
+          chmod +x "$CHECKERS"/check-linked-elf-*
           tar -xzf "dist/kevaundray-lean-pq-$PACKAGE-${RELEASE_TAG#bindings-v}.tgz" -C "$RUNNER_TEMP"
           addon="$RUNNER_TEMP/package/lean_pq_node.$PACKAGE.node"
-          "$CHECKERS/check-linked-elf-$CHECKER" --wrappers bool "$addon"
-          "$CHECKERS/check-linked-elf-xmss-$CHECKER" --wrappers bool "$addon"
-          vm_checker="$CHECKERS/check-linked-elf-vm-$CHECKER"
-          "$vm_checker" "$addon"
+          "$CHECKERS/check-linked-elf-${{ matrix.platform.checker }}" --wrappers bool "$addon"
           if [ -z "$CONTAINER" ]; then
             "$ASSERT_PROVED_ENTRY" --wrappers bool "$addon" -- node -e '
               const lpq = require(process.argv[1])
               ;(async () => {
                 const key = await lpq.sphincsSecretKeyFromSeed(Buffer.alloc(32))
-                const message = Buffer.alloc(40)
+                const message = Buffer.alloc(36)
                 lpq.sphincsVerify(key.publicKey, message, await key.sign(message))
               })().catch((error) => { console.error(error); process.exit(1) })' "$addon"
-            "$ASSERT_PROVED_ENTRY" --scheme xmss --wrappers bool "$addon" -- node -e '
-              const lpq = require(process.argv[1])
-              ;(async () => {
-                const key = await lpq.xmssSecretKeyFromSeedPruned(Buffer.alloc(32), 3)
-                const message = Buffer.alloc(40)
-                lpq.xmssVerify(key.publicKey, message, await key.sign(message, 0))
-              })().catch((error) => { console.error(error); process.exit(1) })' "$addon"
-            "$ASSERT_PROVED_ENTRY" --vm --checker "$vm_checker" "$addon" -- \
-              node bindings/node/scripts/aggregate-smoke.js "$addon"
           fi
 
   # npm trusted publishing (OIDC); provenance is generated automatically. Each package's trusted
@@ -1230,9 +1203,7 @@ jobs:
         with:
           components: llvm-tools
       - name: Add Rust target support
-        run: rustup target add $RUST_TARGETS
-        env:
-          RUST_TARGETS: ${{ matrix.platform.rust_targets }}
+        run: rustup target add ${{ matrix.platform.rust_targets }}
       - if: runner.os == 'Linux'
         uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
@@ -1247,15 +1218,11 @@ jobs:
             "$GITHUB_WORKSPACE/.github/scripts/apt-install.sh" --no-install-recommends clang
           fi
       - name: Build the native library
-        run: sh bindings/java/scripts/build-native.sh "$PLATFORM_NAME" native
-        env:
-          PLATFORM_NAME: ${{ matrix.platform.name }}
+        run: sh bindings/java/scripts/build-native.sh ${{ matrix.platform.name }} native
       # On its own runner, whose objdump reads it.
       - name: Check the CPU tiers are built in
         if: runner.os == 'Linux'
-        run: sh scripts/check-tiers "native/$PLATFORM_NAME/liblean_pq_native.so"
-        env:
-          PLATFORM_NAME: ${{ matrix.platform.name }}
+        run: sh scripts/check-tiers native/${{ matrix.platform.name }}/liblean_pq_native.so
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -1275,12 +1242,12 @@ jobs:
   # linked-ELF verifiers before Maven Central or NuGet packaging can run.
   verify-java-native-elfs:
     name: Verify Linux Java/.NET native ELFs (pure Lean)
-    needs: [elf-verifier, vm-elf-verifier, java-native]
+    needs: [elf-verifier, java-native]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/download-linked-elf-checkers
+      - uses: actions/download-artifact@v4
         with:
+          name: check-linked-elf-bins
           path: ${{ runner.temp }}/elf-verifiers
       - uses: actions/download-artifact@v4
         with:
@@ -1292,16 +1259,13 @@ jobs:
           path: native
       - name: Check Linux x86-64 and AArch64 libraries with pure Lean verifiers
         run: |
+          chmod +x "$RUNNER_TEMP/elf-verifiers"/check-linked-elf-*
           "$RUNNER_TEMP/elf-verifiers/check-linked-elf-x64" native/linux-x86_64/liblean_pq_native.so
-          "$RUNNER_TEMP/elf-verifiers/check-linked-elf-xmss-x64" native/linux-x86_64/liblean_pq_native.so
-          "$RUNNER_TEMP/elf-verifiers/check-linked-elf-vm-x64" native/linux-x86_64/liblean_pq_native.so
           # build-native.sh links with Zig (cargo-zigbuild), which rejects -Wl,--no-relax and can
           # rewrite the proved AArch64 adrp and add pairs to nop and adr. A gcc build in
           # manylinux2014_aarch64 is not possible: its newest clang (Software Collections' clang 7)
           # rejects the proved AArch64 assembly (`udf #0`).
           "$RUNNER_TEMP/elf-verifiers/check-linked-elf-arm" --allow-aarch64-adrp-relax native/linux-aarch64/liblean_pq_native.so
-          "$RUNNER_TEMP/elf-verifiers/check-linked-elf-xmss-arm" --allow-aarch64-adrp-relax native/linux-aarch64/liblean_pq_native.so
-          "$RUNNER_TEMP/elf-verifiers/check-linked-elf-vm-arm" --allow-aarch64-adrp-relax native/linux-aarch64/liblean_pq_native.so
 
   # Assembles io.github.crate-crypto:lean-pq with all four libraries, runs the consumer against it
   # and publishes it to Maven Central through the Central Portal. The plugin signs every file and

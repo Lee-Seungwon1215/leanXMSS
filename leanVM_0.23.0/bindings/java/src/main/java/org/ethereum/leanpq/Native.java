@@ -24,13 +24,13 @@ import java.util.Objects;
 
 /** All FFM interaction is confined here; public binding classes never expose native addresses. */
 final class Native {
-    static final int PUBLIC_KEY_LENGTH = 40;
-    static final int MESSAGE_LENGTH = 40;
+    static final int PUBLIC_KEY_LENGTH = 36;
+    static final int MESSAGE_LENGTH = 36;
     static final int CLAIM_LENGTH = PUBLIC_KEY_LENGTH + MESSAGE_LENGTH;
     static final int SEED_LENGTH = 32;
-    static final int XMSS_SIGNATURE_LENGTH = 2264;
-    static final int SPHINCS_SIGNATURE_LENGTH = 6772;
-    static final int VRF_ROOT_LENGTH = 40;
+    static final int XMSS_SIGNATURE_LENGTH = 1894;
+    static final int SPHINCS_SIGNATURE_LENGTH = 5646;
+    static final int VRF_ROOT_LENGTH = 36;
 
     private static final int OK = 0;
     private static final int CHECKED_ERROR = 1;
@@ -47,8 +47,6 @@ final class Native {
     private static final FunctionDescriptor DESTROY = FunctionDescriptor.ofVoid(ValueLayout.ADDRESS);
     private static final FunctionDescriptor VERIFY = FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, SIZE, ValueLayout.ADDRESS, SIZE, ValueLayout.ADDRESS, SIZE);
 
-    /** The ABI revision marker: a library of another revision fails to load here. */
-    private static final MethodHandle ABI_MARKER = downcall("lpq_abi_5", FunctionDescriptor.ofVoid());
     private static final MethodHandle SETUP = downcall("lpq_setup", FunctionDescriptor.of(ValueLayout.JAVA_INT, SIZE));
     private static final MethodHandle SET_LOW_MEMORY = downcall("lpq_set_low_memory", FunctionDescriptor.ofVoid(ValueLayout.JAVA_INT));
     private static final MethodHandle WARM_MEMORY = downcall("lpq_warm_memory", FunctionDescriptor.of(ValueLayout.JAVA_INT, SIZE));
@@ -58,7 +56,7 @@ final class Native {
 
     private static final MethodHandle XMSS_GENERATE = downcall("lpq_xmss_secret_key_generate", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
     private static final MethodHandle XMSS_FROM_BYTES = downcall("lpq_xmss_secret_key_from_bytes", BYTES_TO_HANDLE);
-    private static final MethodHandle XMSS_FROM_SEED_PRUNED = downcall("lpq_xmss_secret_key_from_seed_pruned", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, SIZE, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    private static final MethodHandle XMSS_FROM_SEED_PRUNED = downcall("lpq_xmss_secret_key_from_seed_pruned", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, SIZE, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
     private static final MethodHandle XMSS_TO_BYTES = downcall("lpq_xmss_secret_key_to_bytes", HANDLE_TO_BUFFER);
     private static final MethodHandle XMSS_CACHE_TO_BYTES = downcall("lpq_xmss_secret_key_cache_to_bytes", HANDLE_TO_BUFFER);
     private static final MethodHandle XMSS_FROM_CACHE_BYTES = downcall("lpq_xmss_secret_key_from_cache_bytes", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, SIZE, ValueLayout.ADDRESS, SIZE, ValueLayout.ADDRESS, SIZE, ValueLayout.ADDRESS));
@@ -131,10 +129,11 @@ final class Native {
         }
     }
 
-    static MemorySegment xmssFromSeedPruned(byte[] seed, long b) {
-        int pruning = u32(b, "b");
+    static MemorySegment xmssFromSeedPruned(byte[] seed, long first, long last) {
+        int firstLeaf = u32(first, "first");
+        int lastLeaf = u32(last, "last");
         try (Arena arena = Arena.ofConfined()) {
-            return handle(XMSS_FROM_SEED_PRUNED, copy(arena, seed), (long) seed.length, pruning);
+            return handle(XMSS_FROM_SEED_PRUNED, copy(arena, seed), (long) seed.length, firstLeaf, lastLeaf);
         }
     }
 
@@ -249,7 +248,7 @@ final class Native {
         }
     }
 
-    /** Claims are concatenated 80-byte {@code pk|msg} records. */
+    /** Claims are concatenated 72-byte {@code pk|msg} records. */
     static MemorySegment aggregateFromBytes(byte[] bytes, byte[] xmssClaims, long xmssCount, byte[] sphincsClaims, long sphincsCount) {
         try (Arena arena = Arena.ofConfined()) {
             return handle(AGGREGATE_FROM_BYTES,
@@ -263,12 +262,12 @@ final class Native {
         return buffer(AGGREGATE_TO_BYTES, aggregate);
     }
 
-    /** Returns concatenated 80-byte {@code pk|msg} records. */
+    /** Returns concatenated 72-byte {@code pk|msg} records. */
     static byte[] xmssClaims(MemorySegment aggregate) {
         return buffer(AGGREGATE_XMSS_CLAIMS, aggregate);
     }
 
-    /** Returns concatenated 80-byte {@code pk|msg} records. */
+    /** Returns concatenated 72-byte {@code pk|msg} records. */
     static byte[] sphincsClaims(MemorySegment aggregate) {
         return buffer(AGGREGATE_SPHINCS_CLAIMS, aggregate);
     }

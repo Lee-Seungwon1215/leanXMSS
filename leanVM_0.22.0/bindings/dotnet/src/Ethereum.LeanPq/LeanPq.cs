@@ -4,28 +4,28 @@ namespace Ethereum.PostQuantum;
 public static unsafe class LeanPq
 {
     /// <summary>The length of a public key, in bytes.</summary>
-    public const int PublicKeyLength = 40;
+    public const int PublicKeyLength = 32;
 
     /// <summary>The length of a signed message, in bytes.</summary>
-    public const int MessageLength = 40;
+    public const int MessageLength = 32;
 
     /// <summary>The length of a secret key's seed, in bytes.</summary>
     public const int SeedLength = 32;
 
     /// <summary>The length of a leanXMSS signature, in bytes.</summary>
-    public const int XmssSignatureLength = 2264;
+    public const int XmssSignatureLength = 1556;
 
     /// <summary>The length of a leanSPHINCS signature, in bytes.</summary>
-    public const int SphincsSignatureLength = 6772;
+    public const int SphincsSignatureLength = 7740;
 
     /// <summary>The length of a VRF root, in bytes.</summary>
-    public const int VrfRootLength = 40;
+    public const int VrfRootLength = 32;
 
     /// <summary>The length of a VRF proof, in bytes.</summary>
-    public const int VrfProofLength = 1320;
+    public const int VrfProofLength = 1024;
 
-    /// <summary>The most children one aggregation takes. The size budget admits fewer.</summary>
-    public const int MaxChildren = 32;
+    /// <summary>The most children one aggregation takes.</summary>
+    public const int MaxChildren = 16;
 
     /// <summary>
     /// Starts the prover with <paramref name="threads"/> threads (0: one per physical core), before the first
@@ -44,25 +44,11 @@ public static unsafe class LeanPq
     /// <summary>When <paramref name="on"/>, lower peak memory, slower proving. Off by default.</summary>
     public static void SetLowMemory(bool on) => Native.SetLowMemory(on ? 1 : 0);
 
-    /// <summary>
-    /// Prepares <paramref name="bytes"/> of memory so that the next aggregation runs faster. The memory stays until 12
-    /// seconds after that aggregation ends. Call <see cref="Setup"/> first to choose the thread count. Does nothing on
-    /// Windows.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bytes"/> is negative.</exception>
-    /// <exception cref="LeanPqException"><paramref name="bytes"/> is too large to reserve.</exception>
-    public static void WarmMemory(long bytes)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(bytes);
-        Native.Check(Native.WarmMemory((nuint)bytes));
-    }
-
     /// <summary>Proofs and signatures are compatible only between builds with the same protocol version.</summary>
     public static uint ProtocolVersion => Native.ProtocolVersion();
 
-    /// <summary>Returns whether the 2264-byte leanXMSS signature is valid for the public key and message.</summary>
-    /// <exception cref="ArgumentException">The public key is not 40 bytes or the message is not 40 bytes.</exception>
-    /// <remarks>The native verifier reads the three spans in place: keep them readable and unchanged, by every thread, until the call returns, or pass copies the call alone owns.</remarks>
+    /// <summary>Returns whether the 1556-byte leanXMSS signature is valid for the public key and message.</summary>
+    /// <exception cref="ArgumentException">The public key or message is not 32 bytes.</exception>
     public static bool XmssVerify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature)
     {
         Native.RequireLength(publicKey, PublicKeyLength, nameof(publicKey));
@@ -78,9 +64,8 @@ public static unsafe class LeanPq
         }
     }
 
-    /// <summary>Returns whether the 6772-byte leanSPHINCS signature is valid for the public key and message.</summary>
-    /// <exception cref="ArgumentException">The public key is not 40 bytes or the message is not 40 bytes.</exception>
-    /// <remarks>The native verifier reads the three spans in place: keep them readable and unchanged, by every thread, until the call returns, or pass copies the call alone owns.</remarks>
+    /// <summary>Returns whether the 7740-byte leanSPHINCS signature is valid for the public key and message.</summary>
+    /// <exception cref="ArgumentException">The public key or message is not 32 bytes.</exception>
     public static bool SphincsVerify(ReadOnlySpan<byte> publicKey, ReadOnlySpan<byte> message, ReadOnlySpan<byte> signature)
     {
         Native.RequireLength(publicKey, PublicKeyLength, nameof(publicKey));
@@ -97,9 +82,9 @@ public static unsafe class LeanPq
     }
 
     /// <summary>
-    /// Returns whether a 1320-byte VRF proof opens the slot under a 40-byte root.
+    /// Returns whether a 1024-byte VRF proof opens the slot under a 32-byte root, as <c>is_valid_vrf_proof</c>.
     /// </summary>
-    /// <exception cref="ArgumentException">The root is not 40 bytes.</exception>
+    /// <exception cref="ArgumentException">The root is not 32 bytes.</exception>
     public static bool VrfVerify(ReadOnlySpan<byte> root, ulong slot, ReadOnlySpan<byte> proof)
     {
         Native.RequireLength(root, VrfRootLength, nameof(root));
@@ -112,12 +97,11 @@ public static unsafe class LeanPq
 
     /// <summary>
     /// Proves the union of the children's claims and the raw signatures' claims. Raw signatures are
-    /// verified first; at most 32 children are accepted, within the size budget, and the input must
-    /// not be empty.
+    /// verified first; at most 16 children are accepted, and the input must not be empty.
     /// </summary>
     /// <param name="children">Aggregates to fold in; they stay owned by the caller.</param>
-    /// <param name="xmss">leanXMSS signatures, each 2264 bytes.</param>
-    /// <param name="sphincs">leanSPHINCS signatures, each 6772 bytes.</param>
+    /// <param name="xmss">leanXMSS signatures, each 1556 bytes.</param>
+    /// <param name="sphincs">leanSPHINCS signatures, each 7740 bytes.</param>
     /// <exception cref="ArgumentException">A signature has the wrong length.</exception>
     /// <exception cref="LeanPqException">A signature does not verify, or proving failed.</exception>
     public static Aggregate Aggregate(IReadOnlyList<Aggregate> children, IReadOnlyList<SignedMessage> xmss, IReadOnlyList<SignedMessage> sphincs) =>
@@ -143,7 +127,7 @@ public static unsafe class LeanPq
         ArgumentNullException.ThrowIfNull(children);
         byte[] xmssRecords = SignedRecords(xmss, XmssSignatureLength, "leanXMSS");
         byte[] sphincsRecords = SignedRecords(sphincs, SphincsSignatureLength, "leanSPHINCS");
-        // The native side rejects more than 32 children; checking first bounds the stackalloc.
+        // The native side rejects more than 16 children; checking first bounds the stackalloc.
         int childCount = children.Count;
         if (childCount > MaxChildren)
         {

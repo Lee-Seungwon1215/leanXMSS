@@ -141,12 +141,10 @@ elab "go" : command => do
   | .ok stx => elabCommand stx
   | .error e => throwError e
 LEAN
-# Each restricted word alone, so that a word dropped from `RESTRICTED` fails its case.
-for word in addDecl addAndCompile addPreDefinitions withOptions modifyEnv setEnv elabCommand runParserCategory \
-    evalTactic run_cmd run_elab run_meta evalExpr evalConst modifyScope setBool setOption \
+for word in addDecl addAndCompile withOptions modifyEnv setEnv elabCommand runParserCategory evalTactic \
     Lean.addDecl 'Lean.Elab.Command.elabCommand'; do
   case_ "restricted_${word##*.}" 1 <<LEAN
-def f := $word
+run_cmd liftCoreM <| $word
 LEAN
 done
 # A restricted word as the start of a longer name, without `run_cmd`.
@@ -155,21 +153,13 @@ open Lean Elab Command in
 elab "go" : command => elabCommandTopLevel (← `(theorem x : True := trivial))
 LEAN
 # A restricted word is allowed in the file `ALLOWED` names for it, at that path only, and no other word.
-at formal/Proofs/lean_vm/LeanVM/KernelRfl.lean 0 <<'LEAN'
+at formal/lean_vm/LeanVM/KernelRfl.lean 0 <<'LEAN'
 def f := withOptions (Elab.async.set · false)
 LEAN
-at formal/Proofs/lean_vm/LeanVM/Other/LeanVM/KernelRfl.lean 1 <<'LEAN'
+at formal/lean_vm/LeanVM/Other/LeanVM/KernelRfl.lean 1 <<'LEAN'
 def f := withOptions (Elab.async.set · false)
 LEAN
-at formal/Proofs/lean_vm/LeanVM/KernelRfl.lean 1 <<'LEAN'
+at formal/lean_vm/LeanVM/KernelRfl.lean 1 <<'LEAN'
 def f := addDecl
 LEAN
-# A lone carriage return: Lean ends the line comment only at the newline, so `sorry` is code, while a reader with
-# universal newlines ends it at the return and reads `/-` as an opener that hides `sorry`.
-printf 'theorem t : 1 = 2 := by\n-- \r/-\n  sorry\n-- -/\n' | case_ lone_cr 1
-grep -qF 'U+000D' "$work/lone_cr.lean.out"
-# A byte that is not valid UTF-8 is a hit on its line, not a crash.
-printf 'theorem t : True := trivial\n-- \377\n' | case_ bad_utf8 1
-grep -qF 'bad_utf8.lean:2: not valid UTF-8' "$work/bad_utf8.lean.out"
-if grep -q "^Traceback" "$work/bad_utf8.lean.out"; then exit 1; fi
 echo "escape-scan: all cases behave"

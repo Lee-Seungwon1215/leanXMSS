@@ -252,22 +252,55 @@ pub fn env_usize(key: &str, default: usize) -> usize {
         .unwrap_or(default)
 }
 
-/// Benchmarks as Bencher Metric Format JSON, what CI's comparisons read (`.github/workflows/bench.yml`): each a name,
-/// a measure and its time in nanoseconds, the mean with the fastest and slowest pass as its bounds.
-/// <https://bencher.dev/docs/reference/bencher-metric-format/>.
+/// One measure of one benchmark in Bencher Metric Format: a value, and for a
+/// timing the fastest and slowest pass.
+pub struct Metric {
+    value: f64,
+    bounds: Option<(f64, f64)>,
+}
+
+impl Metric {
+    #[must_use]
+    pub fn exact(value: usize) -> Self {
+        Self {
+            value: value as f64,
+            bounds: None,
+        }
+    }
+
+    /// In nanoseconds, the fastest and slowest pass as its bounds.
+    #[must_use]
+    pub fn nanoseconds(timing: &Timing) -> Self {
+        let ns = |secs: f64| (secs * 1e9).round();
+        let samples = timing.samples();
+        Self {
+            value: ns(timing.mean()),
+            bounds: Some((
+                ns(samples.iter().copied().fold(f64::INFINITY, f64::min)),
+                ns(samples.iter().copied().fold(0.0, f64::max)),
+            )),
+        }
+    }
+}
+
+/// Benchmarks and their measures as Bencher Metric Format JSON, what CI's comparisons read
+/// (`.github/workflows/bench.yml`): <https://bencher.dev/docs/reference/bencher-metric-format/>.
 #[must_use]
-pub fn bencher_json(report: &[(String, &str, &Timing)]) -> String {
-    let ns = |secs: f64| (secs * 1e9).round();
+pub fn bencher_json(report: &[(String, Vec<(&str, Metric)>)]) -> String {
     let benchmarks: Vec<String> = report
         .iter()
-        .map(|(name, measure, timing)| {
-            let samples = timing.samples();
-            let lo = ns(samples.iter().copied().fold(f64::INFINITY, f64::min));
-            let hi = ns(samples.iter().copied().fold(0.0, f64::max));
-            let value = ns(timing.mean());
-            format!(
-                "  \"{name}\": {{\"{measure}\": {{\"value\": {value}, \"lower_value\": {lo}, \"upper_value\": {hi}}}}}"
-            )
+        .map(|(name, metrics)| {
+            let measures: Vec<String> = metrics
+                .iter()
+                .map(|(measure, m)| match m.bounds {
+                    None => format!("\"{measure}\": {{\"value\": {}}}", m.value),
+                    Some((lo, hi)) => format!(
+                        "\"{measure}\": {{\"value\": {}, \"lower_value\": {lo}, \"upper_value\": {hi}}}",
+                        m.value
+                    ),
+                })
+                .collect();
+            format!("  \"{name}\": {{{}}}", measures.join(", "))
         })
         .collect();
     format!("{{\n{}\n}}", benchmarks.join(",\n"))

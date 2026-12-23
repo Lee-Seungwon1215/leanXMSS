@@ -10,8 +10,9 @@
 
 use std::collections::BTreeMap;
 
-use crate::common::{compile, compile_error, prove_and_verify};
-use primitives::field::{F192, g_pow};
+use crate::common::compile;
+use lean_vm_core::cpu::{prove, verify};
+use primitives::field::{F128, g_pow};
 use zkdsl_compiler::{parse, parse_with_replacements};
 
 /// A global constant substitutes exactly like writing its value inline: even
@@ -94,7 +95,10 @@ def main():
     return
 "
         );
-        prove_and_verify(&src, &[], [g_pow(exp).into(), g_pow(0).into()]);
+        let program = compile(&parse(&src).unwrap_or_else(|e| panic!("`{decl}`: {e}")));
+        let want = [g_pow(exp).into(), g_pow(0).into()];
+        let (proof, _) = prove(&program, &[], want, lean_vm_core::pcs::TEST_LOG_INV_RATE).unwrap();
+        verify(&program, &want, &proof).unwrap_or_else(|e| panic!("`{decl}` is not g^{exp}: {e:?}"));
     }
 }
 
@@ -110,7 +114,10 @@ def main():
     p[1] = echo(wide)
     return
 ";
-    prove_and_verify(source, &[], [F192::new(1, 1, 0), F192::ZERO]);
+    let program = compile(&parse(source).unwrap());
+    let want = [F128::new(1, 1), F128::ZERO];
+    let (proof, _) = prove(&program, &[], want, lean_vm_core::pcs::TEST_LOG_INV_RATE).unwrap();
+    verify(&program, &want, &proof).unwrap();
 }
 
 /// A constant may reference an earlier constant (chaining). `B = A` gives `B`
@@ -237,7 +244,11 @@ fn const_is_transparent_where_the_reading_is_already_integer() {
     // Transparent means transparent: an illegal value is still illegal, so the
     // wrapper is no route past a bound the bare spelling would fail.
     for b in ["0", "const(0)"] {
-        let msg = compile_error(&bound(b));
+        let ast = parse(&bound(b)).expect("parses");
+        let Err(err) = std::panic::catch_unwind(|| compile(&ast)) else {
+            panic!("`{b}` was accepted as a bound");
+        };
+        let msg = err.downcast_ref::<String>().map(String::as_str).unwrap_or("");
         assert!(msg.contains("empty set"), "{b}: got `{msg}`");
     }
 }

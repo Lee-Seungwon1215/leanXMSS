@@ -13,7 +13,7 @@ argument; the compiler specializes the function per distinct constant."""
 
 
 class _Elt:
-    """A 192-bit machine word in E = GF(2^192), represented as a cubic tower
+    """A 128-bit machine word in E = GF(2^128), represented as a quadratic tower
     over K = GF(2^64). Indices and addresses are K-valued powers of GEN, i.e.
     "in the exponent": `GEN ** k` is the k-th index and `x * GEN` its successor.
     A heap pointer is K-valued too; `buf[i]` is the write-once cell at `buf * i`."""
@@ -207,9 +207,9 @@ def assert_gpow(x) -> None:
     _ = x
 
 
-def hint_limbs(dest, value) -> None:
+def hint_f128_limbs(dest, value) -> None:
     """Computed advice: write the first `len(dest)` GF(2^64) coordinate limbs
-    of `value` into a 1-to-3-cell StackBuf. UNCONSTRAINED; callers bind the
+    of `value` into a 1-to-2-cell StackBuf. UNCONSTRAINED; callers bind the
     result with `assert_in_k` and field reconstruction."""
     _ = dest, value
 
@@ -229,8 +229,9 @@ def keccak(
     (all of them by default). A cell wholly past `len` must be a literal 0 (a
     compile error otherwise); the bytes past `len` in the cell where the message
     ends must be zero, which the circuit does not enforce. `out` receives the
-    digest, a 2-cell run (write-once: if `out` was already written, this
-    asserts it equals the result).
+    digest when it is a 2-cell run, or its first cell when it is a 1-cell run
+    (write-once: if `out` was already written, this asserts it equals the
+    result).
 
     `state=` makes it the Fiat-Shamir duplex step in overwrite mode, with no
     padding: the eight message cells are lanes 0..16, lanes 16..25 are those of
@@ -273,9 +274,9 @@ def keccak_row(
     x1=None,
     odd: int = 0,
     out_odd: int = 0,
+    out_two: int = 0,
+    out_all: int = 0,
     val: int = 0,
-    state: int = 0,
-    two: int = 0,
     place: Optional[int] = None,
 ) -> None:
     """One `KECCAK` with every operand named and no padding added: `cells` the
@@ -285,17 +286,15 @@ def keccak_row(
     of two words, zero by default). The flags are compile-time:
 
     - `odd`: the message cells in the odd layout (cell 0 holds lane 0 in its
-      limb c1, cell c >= 1 lanes 2c - 1 and 2c), else the even one (cell c
+      high limb, cell c >= 1 lanes 2c - 1 and 2c), else the even one (cell c
       lanes 2c and 2c + 1, cell 8 lane 16 in its low limb).
-    - `val` (not with `odd`): input bytes 42..62 are the value in `x0` and
-      bytes 62..82 the value in `x1`, each slot holding its 20 bytes at its
-      bytes 0..20 and zero at 20..32; the message cells hold zero there:
-      cells 3 and 4 must be a literal 0 or a cell the function stored a
-      literal 0 into, in any branch (zkDSL.md, `keccak_row`).
-    - One write mode, into `out`, a stack run of the cells written: `state`
-      all thirteen cells of the output state, in the layout `out_odd` names;
-      `two` its first two cells, 32 bytes; `place=o` (an even byte offset
-      below 16) the output's first 20 bytes at byte `o` of two cells (three
-      when o is 14); the honest executor keeps their other bytes, which the
-      proof does not pin. `out_odd` only with `state`."""
-    _ = cells, out, cap, x0, x1, odd, out_odd, val, state, two, place
+    - `val` (not with `odd`): input bytes 40..58 are the value in `x0` and
+      bytes 58..76 the value in `x1`, each slot holding its 18 bytes at its
+      bytes 0..18 and zero at 18..32; the message cells hold zero there.
+    - `out` is a stack run of the cells written: the output state's first cell,
+      its first two under `out_two`, all thirteen under `out_all`, in the
+      layout `out_odd` names.
+    - `place=o` (an even byte offset below 16, with `out_two` and not
+      `out_odd`): the two cells take the output's first 18 bytes at their byte
+      `o`, their other bytes kept as they stand."""
+    _ = cells, out, cap, x0, x1, odd, out_odd, out_two, out_all, val, place

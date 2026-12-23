@@ -2,51 +2,36 @@ const native = require('./index.js')
 
 const { Aggregate, SphincsSecretKey, VrfKey, XmssSecretKey } = native
 
-// A native call that refuses an argument (a BigInt leaf index, a seed of the wrong type) throws before it
-// returns its Promise: these reject instead, as the types promise.
-const rejecting = (fn) =>
-  function (...args) {
-    try {
-      return Promise.resolve(fn.apply(this, args))
-    } catch (error) {
-      return Promise.reject(error)
-    }
-  }
+// JavaScript drops extra arguments, so a range given to these three would build the whole tree: refuse it.
+XmssSecretKey.generate = async function generate(...range) {
+  if (range.length > 0) throw new TypeError('generate takes no argument: a range is fromSeedPruned(seed, first, last)')
+  return native.generateXmssSecretKey()
+}
+XmssSecretKey.fromSeed = async function fromSeed(seed, ...range) {
+  if (range.length > 0) throw new TypeError('fromSeed takes the seed only: a range is fromSeedPruned(seed, first, last)')
+  return native.xmssSecretKeyFromSeed(seed)
+}
+XmssSecretKey.fromSeedPruned = native.xmssSecretKeyFromSeedPruned
+XmssSecretKey.fromBytes = async function fromBytes(data, ...range) {
+  if (range.length > 0) throw new TypeError('fromBytes takes the bytes only: a range is fromSeedPruned(seed, first, last)')
+  return native.xmssSecretKeyFromBytes(data)
+}
+XmssSecretKey.fromCacheBytes = native.xmssSecretKeyFromCacheBytes
 
-// JavaScript ignores extra arguments, so `fromSeed(seed, b)` would silently build another key: refuse it.
-const XMSS_PRUNED = 'fromSeedPruned(seed, b)'
-const refusingExtra = (name, takes, arity, pruned, fn) =>
-  async function (...args) {
-    if (args.length > arity) throw new TypeError(`${name} takes ${takes}: a pruned key is ${pruned}`)
-    return fn(...args)
-  }
+SphincsSecretKey.generate = native.generateSphincsSecretKey
+SphincsSecretKey.fromSeed = native.sphincsSecretKeyFromSeed
+SphincsSecretKey.fromBytes = native.sphincsSecretKeyFromBytes
 
-XmssSecretKey.generate = refusingExtra('generate', 'no argument', 0, XMSS_PRUNED, native.generateXmssSecretKey)
-XmssSecretKey.fromSeed = refusingExtra('fromSeed', 'the seed only', 1, XMSS_PRUNED, native.xmssSecretKeyFromSeed)
-XmssSecretKey.fromSeedPruned = refusingExtra(
-  'fromSeedPruned',
-  'the seed and b',
-  2,
-  XMSS_PRUNED,
-  native.xmssSecretKeyFromSeedPruned,
-)
-XmssSecretKey.fromBytes = refusingExtra('fromBytes', 'the bytes only', 1, XMSS_PRUNED, native.xmssSecretKeyFromBytes)
-XmssSecretKey.fromCacheBytes = rejecting(native.xmssSecretKeyFromCacheBytes)
-XmssSecretKey.prototype.sign = rejecting(XmssSecretKey.prototype.sign)
+// As for XmssSecretKey.fromSeed.
+VrfKey.fromSeed = async function fromSeed(seed, ...range) {
+  if (range.length > 0) throw new TypeError('fromSeed takes the seed only: a range is fromSeedPruned(seed, start, end)')
+  return native.vrfKeyFromSeed(seed)
+}
+VrfKey.fromSeedPruned = native.vrfKeyFromSeedPruned
+VrfKey.fromCacheBytes = native.vrfKeyFromCacheBytes
 
-SphincsSecretKey.generate = rejecting(native.generateSphincsSecretKey)
-SphincsSecretKey.fromSeed = rejecting(native.sphincsSecretKeyFromSeed)
-SphincsSecretKey.fromBytes = rejecting(native.sphincsSecretKeyFromBytes)
-SphincsSecretKey.prototype.sign = rejecting(SphincsSecretKey.prototype.sign)
-
-const VRF_PRUNED = 'fromSeedPruned(seed, first, last)'
-VrfKey.fromSeed = refusingExtra('fromSeed', 'the seed only', 1, VRF_PRUNED, native.vrfKeyFromSeed)
-VrfKey.fromSeedPruned = rejecting(native.vrfKeyFromSeedPruned)
-VrfKey.fromCacheBytes = rejecting(native.vrfKeyFromCacheBytes)
-
-const setup = rejecting(native.setup)
-const warmMemory = rejecting(native.warmMemory)
-
+// async: an invalid argument rejects the promise rather than throwing.
+const setup = async (threads) => native.setup(threads)
 Aggregate.fromBytes = async function fromBytes(data, claims) {
   const { xmss = [], sphincs = [] } = claims ?? {}
   return native.aggregateFromBytes(data, xmss, sphincs)
@@ -57,17 +42,16 @@ async function aggregate(input) {
   return native.aggregate(children, xmss, sphincs, only.xmss ?? [], only.sphincs ?? [])
 }
 
-// One assignment per name: Node's CommonJS-to-ESM interop finds named exports only in this form, so
-// `import { aggregate } from '@kevaundray/lean-pq'` works.
-module.exports.PROTOCOL_VERSION = native.PROTOCOL_VERSION
-module.exports.setup = setup
-module.exports.setLowMemory = native.setLowMemory
-module.exports.warmMemory = warmMemory
-module.exports.XmssSecretKey = XmssSecretKey
-module.exports.xmssVerify = native.xmssVerify
-module.exports.SphincsSecretKey = SphincsSecretKey
-module.exports.sphincsVerify = native.sphincsVerify
-module.exports.VrfKey = VrfKey
-module.exports.vrfVerify = native.vrfVerify
-module.exports.Aggregate = Aggregate
-module.exports.aggregate = aggregate
+module.exports = {
+  PROTOCOL_VERSION: native.PROTOCOL_VERSION,
+  setup,
+  setLowMemory: native.setLowMemory,
+  XmssSecretKey,
+  xmssVerify: native.xmssVerify,
+  SphincsSecretKey,
+  sphincsVerify: native.sphincsVerify,
+  VrfKey,
+  vrfVerify: native.vrfVerify,
+  Aggregate,
+  aggregate,
+}

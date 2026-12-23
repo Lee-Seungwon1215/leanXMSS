@@ -25,24 +25,12 @@ public final class LeanPq {
         Native.setLowMemory(on);
     }
 
-    /**
-     * Prepares {@code bytes} of memory so that the next aggregation runs faster. The memory stays
-     * until 12 seconds after that aggregation ends. Call {@link #setup} first to choose the thread
-     * count. Does nothing on Windows.
-     */
-    public static void warmMemory(long bytes) {
-        if (bytes < 0) {
-            throw new IllegalArgumentException("bytes must not be negative");
-        }
-        Native.warmMemory(bytes);
-    }
-
     /** Proofs and signatures are compatible only between builds with the same protocol version. */
     public static int protocolVersion() {
         return Native.protocolVersion();
     }
 
-    /** Returns whether the 2264-byte leanXMSS signature is valid for the public key and message. */
+    /** Returns whether the 1556-byte leanXMSS signature is valid for the public key and message. */
     public static boolean xmssVerify(byte[] publicKey, byte[] message, byte[] signature) {
         return Native.xmssVerify(
             Native.requireLength(publicKey, Native.PUBLIC_KEY_LENGTH, "publicKey"),
@@ -50,7 +38,7 @@ public final class LeanPq {
             Objects.requireNonNull(signature, "signature"));
     }
 
-    /** Returns whether the 6772-byte leanSPHINCS signature is valid for the public key and message. */
+    /** Returns whether the 7740-byte leanSPHINCS signature is valid for the public key and message. */
     public static boolean sphincsVerify(byte[] publicKey, byte[] message, byte[] signature) {
         return Native.sphincsVerify(
             Native.requireLength(publicKey, Native.PUBLIC_KEY_LENGTH, "publicKey"),
@@ -59,7 +47,8 @@ public final class LeanPq {
     }
 
     /**
-     * Returns whether a 1320-byte VRF proof opens the slot under a 40-byte root.
+     * Returns whether a 1024-byte VRF proof opens the slot under a 32-byte root, as
+     * {@code is_valid_vrf_proof}.
      */
     public static boolean vrfVerify(byte[] root, long slot, byte[] proof) {
         return Native.vrfVerify(
@@ -70,8 +59,7 @@ public final class LeanPq {
 
     /**
      * Proves the union of the children's claims and the raw signatures' claims. Raw signatures are
-     * verified first; at most 32 children are accepted, within the size budget, and the input must
-     * not be empty.
+     * verified first; at most 16 children are accepted, and the input must not be empty.
      */
     public static Aggregate aggregate(List<Aggregate> children, List<SignedMessage> xmss, List<SignedMessage> sphincs) {
         return aggregate(children, xmss, sphincs, null, null);

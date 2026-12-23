@@ -26,9 +26,9 @@ export declare class XmssSecretKey {
   /** The key's cache, without any secret: its range, then the lowest level of its tree it stores. */
   cacheToBytes(): Buffer
   get publicKey(): Buffer
-  /** The first leaf index the key signs at: always 0. */
+  /** The first leaf index the key signs at: 0 unless pruned. */
   get firstLeafIndex(): number
-  /** The last leaf index the key signs at: `2^b - 1`. */
+  /** The last leaf index the key signs at: `2^32 - 1` unless pruned. */
   get lastLeafIndex(): number
   sign(message: Buffer, leafIndex: number): Promise<Buffer>
 }
@@ -72,16 +72,9 @@ export declare function vrfKeyFromCacheBytes(seed: Buffer, root: Buffer, cache: 
 
 export declare function vrfKeyFromSeed(seed: Buffer): Promise<VrfKey>
 
-export declare function vrfKeyFromSeedPruned(seed: Buffer, first: number, last: number): Promise<VrfKey>
+export declare function vrfKeyFromSeedPruned(seed: Buffer, start: number, end: number): Promise<VrfKey>
 
 export declare function vrfVerify(root: Buffer, slot: number, proof: Buffer): void
-
-/**
- * Prepares `bytes` of memory so that the next aggregation runs faster. The memory stays until 12
- * seconds after that aggregation ends. Call `setup` first to choose the thread count. Does nothing
- * on Windows.
- */
-export declare function warmMemory(bytes: number): Promise<void>
 
 export declare function xmssSecretKeyFromBytes(data: Buffer): Promise<XmssSecretKey>
 
@@ -89,6 +82,6 @@ export declare function xmssSecretKeyFromCacheBytes(seed: Buffer, publicKey: Buf
 
 export declare function xmssSecretKeyFromSeed(seed: Buffer): Promise<XmssSecretKey>
 
-export declare function xmssSecretKeyFromSeedPruned(seed: Buffer, b: number): Promise<XmssSecretKey>
+export declare function xmssSecretKeyFromSeedPruned(seed: Buffer, first: number, last: number): Promise<XmssSecretKey>
 
 export declare function xmssVerify(publicKey: Buffer, message: Buffer, signature: Buffer): void
