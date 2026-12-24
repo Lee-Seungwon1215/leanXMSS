@@ -63,9 +63,14 @@ fn metal_sign_matches_cpu() {
             },
         };
         mt::configure(Some(cfg)).unwrap();
-        for (j, variant) in [mw::Variant::Fused, mw::Variant::Two, mw::Variant::Four]
-            .into_iter()
-            .enumerate()
+        for (j, variant) in [
+            mw::Variant::Fused,
+            mw::Variant::Two,
+            mw::Variant::Four,
+            mw::Variant::InterLeaf,
+        ]
+        .into_iter()
+        .enumerate()
         {
             let t = [32, 64, 128][(j + k) % 3];
             mw::prepare(variant, t).unwrap();

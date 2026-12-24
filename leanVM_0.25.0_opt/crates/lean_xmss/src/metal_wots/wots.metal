@@ -3,7 +3,8 @@
 struct Params { ushort pp[10]; ushort seed[16]; uint first; uint count; };
 
 // One continuous SHAKE256 stream per WOTS key, across all V chains.
-inline void starts(constant Params &p, uint leaf, threadgroup ushort *out) {
+template<class Output>
+inline void starts(constant Params &p, uint leaf, Output out) {
     ulong s[25]={};
     start_hash(s,read_digest(p.pp),5,leaf,0,0);
     put64<PREFIX>(s,load64(p.seed));
@@ -22,6 +23,21 @@ inline void starts(constant Params &p, uint leaf, threadgroup ushort *out) {
         #pragma unroll
         for (uint i=0;i<rem/4u;++i) store64(out+LEAF_WORDS-rem+4u*i,s[i]);
     }
+}
+
+// InterLeaf uses one SHAKE256 stream per thread. The next pass replaces every start
+// in the private buffer with its endpoint before wots_finish reads the row.
+kernel void wots_starts(constant Params &p [[buffer(0)]], device ushort *values [[buffer(1)]],
+                        uint row [[thread_position_in_grid]]) {
+    starts(p,p.first+row,values+row*LEAF_WORDS);
+}
+kernel void wots_endpoints(constant Params &p [[buffer(0)]], device ushort *values [[buffer(1)]],
+                           uint job [[thread_position_in_grid]]) {
+    uint leaf=p.first+job/XMSS_V, i=job%XMSS_V;
+    device ushort *value=values+job*HW;
+    Digest d=read_digest(value), pp=read_digest(p.pp);
+    for (uint j=0;j<3u;++j) d=chain_step(pp,leaf,i,j,d);
+    write_digest(value,d);
 }
 
 // Each group owns one whole leaf. A group can be narrower or wider than the number of chains.

@@ -18,12 +18,14 @@ macOS에서 이 저장소 최상위 폴더를 열고 다음 명령을 실행합�
 
 | 기능 | 활성화와 선택 | 처리 범위 |
 | --- | --- | --- |
-| 서명용 리프 생성 | `metal`과 `metal_wots::prepare` | `Fused`, `Two`, `Four`. 기본값은 `Two`와 그룹 크기 32 |
+| 서명용 리프 생성 | `metal`과 `metal_wots::prepare` | `Fused`, `Two`, `Four`, `InterLeaf`. 기본값은 `Two`와 그룹 크기 32 |
 | 최소 randomizer 탐색 | `metal-trial`과 `metal_trial::configure` | 고정 또는 가변 탐색 범위. `metal`도 함께 활성화 |
 | 서명 측정 정보 | `metal-timings` | `take_sample()`로 직전 실행 정보 확인 |
 | 단건 및 배치 체인 복원 | `metal-chains`와 `metal_chains::prepare` | `Flat`, `Pair`, `Compact`, `Sorted` |
 | 배치 검증의 나머지 해시 | `metal-verify`와 `metal_chains::prepare_verify` | `Leaf`, `Split`, `Fused`, `FusedValues`, `FusedPaths`, `FusedBoth` |
 | CPU 경로 구간 기록 | `m2-stages` | tracing 구간 |
+
+서명 스레드에서 `lean_xmss::metal_wots::prepare(lean_xmss::metal_wots::Variant::InterLeaf, 32)?`를 한 번 호출하면 리프 간 병렬화를 사용합니다. 첫 커널은 스레드마다 리프 하나의 SHAKE256 출력을 GPU 전용 버퍼에 씁니다. 둘째 커널은 스레드마다 체인 하나를 끝까지 계산해 시작값을 덮어씁니다. 마지막 커널은 체인 끝값을 리프로 압축합니다. 세 커널을 한 명령 버퍼에 담아 제출합니다. `Two`는 같은 그룹에서 시작값을 만든 뒤 체인을 계산하고 별도 커널에서 리프를 압축합니다.
 
 `metal-verify`는 `metal-chains`를 활성화하는 별칭입니다. 검증 설정은 호출 스레드별로 준비합니다. 준비하지 않은 스레드에서는 CPU 검증을 사용합니다. 일반 `verify()`는 준비 후 체인 복원에만 GPU를 씁니다. 한 건도 경로 계산까지 GPU에서 실행하려면 `prepare_verify` 후 `verify_batch`에 한 건을 전달합니다. `metal_chains::use_cpu()`로 해당 스레드의 GPU 검증 설정을 해제할 수 있습니다.
 

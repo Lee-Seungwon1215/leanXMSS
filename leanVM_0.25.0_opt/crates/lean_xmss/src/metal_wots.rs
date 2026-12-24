@@ -24,6 +24,8 @@ pub enum Variant {
     Fused,
     Two,
     Four,
+    /// Each thread expands one leaf. The next pass assigns one chain to each thread.
+    InterLeaf,
 }
 
 impl Variant {
@@ -32,6 +34,7 @@ impl Variant {
             Self::Fused => &["wots_fused"],
             Self::Two => &["wots_chains", "wots_finish"],
             Self::Four => &["wots_first", "wots_second", "wots_third", "wots_finish"],
+            Self::InterLeaf => &["wots_starts", "wots_endpoints", "wots_finish"],
         }
     }
 }
@@ -183,23 +186,25 @@ impl Context {
             .enumerate()
             .map(|(i, kernel)| {
                 let finish = self.variant != Variant::Fused && i + 1 == self.kernels.len();
+                let grouped = i == 0 && self.variant != Variant::InterLeaf;
+                let width = if grouped {
+                    n * self.group
+                } else if finish || i == 0 {
+                    n
+                } else {
+                    n * V
+                };
                 Dispatch {
                     kernel,
                     bindings: if finish { &leaf_args } else { &chain_args },
-                    grid: extent(if finish {
-                        n
-                    } else if i == 0 {
-                        n * self.group
-                    } else {
-                        n * V
-                    }),
+                    grid: extent(width),
                     group: extent(if finish { FINAL_GROUP } else { self.group }),
-                    threadgroup_bytes: if i == 0 { V * N } else { 0 },
+                    threadgroup_bytes: if grouped { V * N } else { 0 },
                 }
             })
             .collect();
-        // SAFETY: the first dispatch has a group with V*N bytes of scratch for every leaf.
-        // Subsequent passes have exactly one writer per chain or leaf and run serially.
+        // SAFETY: the first pass gives each leaf either V*N bytes of group scratch or a
+        // disjoint row in the private buffer. Serial passes have one writer per chain or leaf.
         let submission = unsafe { metal_runtime::submit(&passes) };
         // After submission returns no GPU command is reading this signing thread's seed.
         // SAFETY: the shared buffer is exclusively owned and at least 60 bytes long.
