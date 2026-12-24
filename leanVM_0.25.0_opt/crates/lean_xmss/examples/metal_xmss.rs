@@ -21,7 +21,6 @@ fn main() -> Result<(), String> {
     }
     let device = trial::pipeline()?.device;
     println!("device={device}, public_key_bytes={PUB_KEY_SIZE}, signature_bytes={SIG_SIZE}");
-    wots::prepare(wots::Variant::Two, 32)?;
     chains::use_cpu();
     let mut votes: Vec<Vote> = Vec::with_capacity(n);
     // Public test inputs. Each seed signs one message at one leaf, with no production key material.

@@ -233,7 +233,7 @@ pub fn prepare(variant: Variant, group: usize) -> Result<Preparation, String> {
 }
 
 // Explicit preparation can select a different configuration for this signing thread.
-const DEFAULT: (Variant, usize) = (Variant::Two, 32);
+const DEFAULT: (Variant, usize) = (Variant::InterLeaf, 32);
 
 pub(crate) fn sign_leaves(pp: &PublicParam, seed: &SecretKey, first: LeafIndex, n: usize) -> Vec<Digest> {
     #[cfg(feature = "metal-trial")]
@@ -291,4 +291,17 @@ pub fn check_leaves(pp: &PublicParam, seed: &SecretKey, first: LeafIndex, n: usi
         )),
         None => Ok(()),
     }
+}
+
+#[test]
+#[ignore = "requires a Metal device"]
+fn metal_default_expands_one_leaf_per_thread() {
+    let pp = [7; N];
+    let seed = [29; 32];
+    let leaves = sign_leaves(&pp, &seed, 17, 33);
+    CONTEXT.with_borrow(|slot| {
+        let active = slot.as_ref().unwrap();
+        assert_eq!((active.variant, active.group), (Variant::InterLeaf, 32));
+    });
+    assert_eq!(leaves, crate::wots::wots_public_leaves(&pp, &seed, 17, 33));
 }
