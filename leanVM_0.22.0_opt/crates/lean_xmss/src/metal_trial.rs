@@ -34,6 +34,7 @@ pub struct Sample {
     pub group_rounds: u64,
     pub submissions: u64,
     pub gpu_ns: u64,
+    /// Signing wall time from trial search through the accepted codeword, before opening chains.
     pub host: Duration,
     /// Groups with a hit in the final submission.
     pub hit_groups: usize,
@@ -197,7 +198,12 @@ pub fn search_range(input: &[u8], base: u128, range: std::ops::Range<u64>) -> Re
     })
 }
 
-pub(crate) fn sign_search(input: &[u8], base: u128, cpu: fn(&[u8], u128) -> Option<u64>) -> Option<u64> {
+pub(crate) fn sign_search<T>(
+    input: &[u8],
+    base: u128,
+    cpu: fn(&[u8], u128) -> Option<u64>,
+    finish: impl FnOnce(u64) -> Option<T>,
+) -> Option<T> {
     #[cfg(feature = "metal-timings")]
     let timer = Instant::now();
     let sample = if CONFIG.get().is_some() {
@@ -206,9 +212,11 @@ pub(crate) fn sign_search(input: &[u8], base: u128, cpu: fn(&[u8], u128) -> Opti
         let candidate = cpu(input, base);
         Sample { candidate, hashes: candidate.map_or(MAX_RANDOMIZER_TRIALS, |c| (c + 1).next_multiple_of(64)), ..Sample::default() }
     };
+    // The other parameter sets also time the selected digest and its WOTS digits.
+    let answer = sample.candidate.and_then(finish);
     #[cfg(feature = "metal-timings")]
     {
         SAMPLE.set(Some(Sample { host: timer.elapsed(), ..sample }));
     }
-    sample.candidate
+    answer
 }

@@ -137,12 +137,15 @@ pub(crate) fn wots_sign(
     let base = first_randomizer(pp, seed, e, message);
     let address = address(&tweak(TWEAK_MSG, 0, e));
     let input = [pp.as_slice(), &address, message, &[0; RANDOMIZER_LEN]].concat();
+    let finish = |c: u64| {
+        let randomizer = base.wrapping_add(u128::from(c)).to_le_bytes();
+        let x = codeword(&message_digest(pp, e, &randomizer, message))?;
+        Some((randomizer, x))
+    };
     #[cfg(all(feature = "metal-trial", target_os = "macos"))]
-    let candidate = crate::metal_trial::sign_search(&input, base, least_trial);
+    let (randomizer, x) = crate::metal_trial::sign_search(&input, base, least_trial, finish)?;
     #[cfg(not(all(feature = "metal-trial", target_os = "macos")))]
-    let candidate = least_trial(&input, base);
-    let randomizer = base.wrapping_add(u128::from(candidate?)).to_le_bytes();
-    let x = codeword(&message_digest(pp, e, &randomizer, message))?;
+    let (randomizer, x) = least_trial(&input, base).and_then(finish)?;
     Some((randomizer, wots_open(pp, seed, e, &x)))
 }
 
