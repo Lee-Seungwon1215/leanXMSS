@@ -65,7 +65,7 @@ fn levels(
 
 /// The leaves of `leaves` under the node of [`CACHED_LEVEL`] above `leaf`.
 #[cfg(feature = "std")]
-fn subtree_leaves(leaves: &RangeInclusive<LeafIndex>, leaf: LeafIndex) -> RangeInclusive<LeafIndex> {
+pub(crate) fn subtree_leaves(leaves: &RangeInclusive<LeafIndex>, leaf: LeafIndex) -> RangeInclusive<LeafIndex> {
     let mask = (1 << CACHED_LEVEL) - 1;
     (leaf & !mask).max(*leaves.start())..=(leaf | mask).min(*leaves.end())
 }

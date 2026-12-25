@@ -62,3 +62,36 @@ kernel void least_trial_search(constant TrialTemplate &fixed [[buffer(0)]],
     }
     if (tid == 0) out[group.x] = result;
 }
+
+// Each pass checks one immutable half-open subrange. The encoder serializes
+// these passes, so all prior minima and visited counters are visible here.
+struct TrialSlice {
+    ulong begin;
+    ulong end;
+    uint ordinal;
+};
+struct TrialOutcome {
+    atomic_uint least;
+    atomic_uint found[128];
+    uint visited[128];
+};
+
+kernel void least_trial_slice(constant TrialTemplate &fixed [[buffer(0)]],
+                              constant TrialSlice &part [[buffer(1)]],
+                              device TrialOutcome &out [[buffer(2)]],
+                              uint3 tid [[thread_position_in_grid]],
+                              uint local_id [[thread_index_in_threadgroup]],
+                              uint3 group [[threadgroup_position_in_grid]],
+                              uint3 grid [[threads_per_grid]]) {
+    // A hit *inside* this pass is >= begin. It cannot suppress any lane
+    // here, even if that lane starts late. Only an earlier pass can stop us.
+    if (ulong(atomic_load_explicit(&out.least, memory_order_relaxed)) < part.begin) return;
+    for (ulong c = part.begin + ulong(tid.x); c < part.end; c += ulong(grid.x)) {
+        if (trial_accepted(fixed, c)) {
+            atomic_fetch_min_explicit(&out.least, uint(c), memory_order_relaxed);
+            // Distinguish a real final hit at UINT_MAX from the initial sentinel.
+            atomic_store_explicit(&out.found[group.x], 1u, memory_order_relaxed);
+        }
+    }
+    if (local_id == 0u) out.visited[group.x] = part.ordinal;
+}

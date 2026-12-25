@@ -66,7 +66,10 @@ struct Context {
 pub struct Sample {
     pub calls: usize,
     pub host: Duration,
+    /// When bundled, this interval is already included in the trial sample.
     pub gpu: GpuTimes,
+    /// The first trial submission also produced this subtree.
+    pub bundled: bool,
     pub first: LeafIndex,
     pub count: usize,
 }
@@ -149,13 +152,7 @@ impl Context {
         ))
     }
 
-    fn leaves(
-        &self,
-        pp: &PublicParam,
-        seed: &SecretKey,
-        first: LeafIndex,
-        n: usize,
-    ) -> Result<(Vec<Digest>, GpuTimes), String> {
+    fn write_inputs(&self, pp: &PublicParam, seed: &SecretKey, first: LeafIndex, n: usize) -> Result<(), String> {
         if !(1..=CAPACITY).contains(&n) || first.checked_add((n - 1) as u32).is_none() {
             return Err(format!("invalid WOTS subtree first={first} count={n}"));
         }
@@ -166,7 +163,34 @@ impl Context {
         params[20..52].copy_from_slice(seed);
         params[52..56].copy_from_slice(&first.to_le_bytes());
         params[56..].copy_from_slice(&(n as u32).to_le_bytes());
+        Ok(())
+    }
 
+    fn clear_seed(&self) {
+        // SAFETY: the signing thread owns the parameter buffer and the serial submission
+        // has either completed or never started. Only the 32 seed bytes are sensitive.
+        unsafe {
+            let p = self.params.contents().cast::<u8>().as_ptr();
+            for i in 20..52 {
+                p.add(i).write_volatile(0);
+            }
+        }
+    }
+
+    fn leaves(
+        &self,
+        pp: &PublicParam,
+        seed: &SecretKey,
+        first: LeafIndex,
+        n: usize,
+    ) -> Result<(Vec<Digest>, GpuTimes), String> {
+        self.write_inputs(pp, seed, first, n)?;
+        // SAFETY: an empty prefix needs no resources.
+        unsafe { self.run_prepared(n, Vec::new()) }
+    }
+
+    // SAFETY: the caller must meet metal_runtime::submit's requirements for the prefix.
+    unsafe fn run_prepared(&self, n: usize, prefix: Vec<Dispatch<'_>>) -> Result<(Vec<Digest>, GpuTimes), String> {
         let buffer = |index, buffer| BufferBinding {
             index,
             buffer,
@@ -180,40 +204,29 @@ impl Context {
             buffer(2, &self.result),
         ];
 
-        let passes: Vec<_> = self
-            .kernels
-            .iter()
-            .enumerate()
-            .map(|(i, kernel)| {
-                let finish = self.variant != Variant::Fused && i + 1 == self.kernels.len();
-                let grouped = i == 0 && self.variant != Variant::InterLeaf;
-                let width = if grouped {
-                    n * self.group
-                } else if finish || i == 0 {
-                    n
-                } else {
-                    n * V
-                };
-                Dispatch {
-                    kernel,
-                    bindings: if finish { &leaf_args } else { &chain_args },
-                    grid: extent(width),
-                    group: extent(if finish { FINAL_GROUP } else { self.group }),
-                    threadgroup_bytes: if grouped { V * N } else { 0 },
-                }
-            })
-            .collect();
-        // SAFETY: the first pass gives each leaf either V*N bytes of group scratch or a
-        // disjoint row in the private buffer. Serial passes have one writer per chain or leaf.
-        let submission = unsafe { metal_runtime::submit(&passes) };
-        // After submission returns no GPU command is reading this signing thread's seed.
-        // SAFETY: the shared buffer is exclusively owned and at least 60 bytes long.
-        unsafe {
-            let p = self.params.contents().cast::<u8>().as_ptr();
-            for i in 20..52 {
-                p.add(i).write_volatile(0);
+        let mut passes = prefix;
+        passes.extend(self.kernels.iter().enumerate().map(|(i, kernel)| {
+            let finish = self.variant != Variant::Fused && i + 1 == self.kernels.len();
+            let grouped = i == 0 && self.variant != Variant::InterLeaf;
+            let width = if grouped {
+                n * self.group
+            } else if finish || i == 0 {
+                n
+            } else {
+                n * V
+            };
+            Dispatch {
+                kernel,
+                bindings: if finish { &leaf_args } else { &chain_args },
+                grid: extent(width),
+                group: extent(if finish { FINAL_GROUP } else { self.group }),
+                threadgroup_bytes: if grouped { V * N } else { 0 },
             }
-        }
+        }));
+        // SAFETY: each WOTS pass has one writer per chain or leaf. The prefix uses
+        // separate buffers, and the serial encoder completes it before WOTS starts.
+        let submission = unsafe { metal_runtime::submit(&passes) };
+        self.clear_seed();
         let gpu = submission?;
         // SAFETY: the command wrote exactly n initialized digests in leaf order into this CPU-visible buffer.
         let leaves =
@@ -242,14 +255,22 @@ pub(crate) fn sign_leaves(pp: &PublicParam, seed: &SecretKey, first: LeafIndex, 
     }
     #[cfg(feature = "metal-timings")]
     let entry = Instant::now();
-    let (leaves, _gpu) = CONTEXT
-        .with_borrow_mut(|slot| -> Result<_, String> {
-            if slot.is_none() {
-                *slot = Some(Context::new(DEFAULT.0, DEFAULT.1)?.0);
-            }
-            slot.as_ref().unwrap().leaves(pp, seed, first, n)
-        })
-        .unwrap_or_else(|error| panic!("Metal signing authentication path: {error}"));
+    #[cfg(feature = "metal-trial")]
+    let ready = bundled::take(first, n);
+    #[cfg(not(feature = "metal-trial"))]
+    let ready: Option<(Vec<Digest>, GpuTimes)> = None;
+    #[cfg(feature = "metal-timings")]
+    let bundled = ready.is_some();
+    let (leaves, _gpu) = ready.unwrap_or_else(|| {
+        CONTEXT
+            .with_borrow_mut(|slot| -> Result<_, String> {
+                if slot.is_none() {
+                    *slot = Some(Context::new(DEFAULT.0, DEFAULT.1)?.0);
+                }
+                slot.as_ref().unwrap().leaves(pp, seed, first, n)
+            })
+            .unwrap_or_else(|error| panic!("Metal signing authentication path: {error}"))
+    });
     #[cfg(feature = "metal-timings")]
     {
         let host = entry.elapsed();
@@ -258,6 +279,7 @@ pub(crate) fn sign_leaves(pp: &PublicParam, seed: &SecretKey, first: LeafIndex, 
             calls,
             host,
             gpu: _gpu,
+            bundled,
             first,
             count: n,
         }));
@@ -305,3 +327,8 @@ fn metal_default_expands_one_leaf_per_thread() {
     });
     assert_eq!(leaves, crate::wots::wots_public_leaves(&pp, &seed, 17, 33));
 }
+
+#[cfg(feature = "metal-trial")]
+mod bundled;
+#[cfg(feature = "metal-trial")]
+pub(crate) use bundled::{submit_with_trial, with_subtree};

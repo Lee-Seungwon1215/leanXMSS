@@ -10,6 +10,12 @@ From the repository root, run the example with public test inputs.
 
 The example signs with Metal and checks the signatures with the CPU and each Metal mode. Use test seeds only. The signing example copies seed material into Metal buffers. It checks correctness and does not report timings.
 
+## Metal signing defaults
+
+On macOS, `metal-trial` uses B3 for the default 64 groups of 64 threads. Each submission covers up to 65,536 candidates in serial slices of 16,384. All threads finish the first successful slice. Later slices skip the hashes. For a full subtree the first command buffer also generates the 1,024 WOTS public leaves. A retry submits the search only.
+
+A partial subtree uses a separate leaf pass. Other grids, other budgets and adaptive searches retain the group-local search. Call `metal_trial::configure(None)` for CPU search and `metal_wots::use_cpu(true)` for CPU leaves. When `metal_wots::Sample::bundled` is true, the trial GPU interval already includes the leaf work. See the [M2 comparison](../../results/m2-sign-b3-2026-12-25/).
+
 ## Use the batch API
 
 Call `prepare_verify` once on the thread that will call `verify_batch`. Set the capacity to the largest batch and reuse the buffers.

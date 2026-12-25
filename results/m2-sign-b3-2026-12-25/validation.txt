@@ -1,0 +1,18 @@
+PASS 0.22 Metal signatures=104 verified=104 reference_minima=96
+PASS 0.22 B3 counts=104, grouped=39 retry=65
+PASS 0.22 WOTS public leaves=8192
+PASS 0.22 empty, no success, success, short tail, and final counter
+PASS 0.22 CPU signatures=104 verified=104 reference_minima=96
+PASS 0.22 additional partial pruned key fixtures=5
+PASS 0.23 Metal signatures=104 verified=104 reference_minima=96
+PASS 0.23 B3 counts=104, grouped=63 retry=41
+PASS 0.23 WOTS public leaves=8192
+PASS 0.23 empty, no success, success, short tail, and final counter
+PASS 0.23 CPU signatures=104 verified=104 reference_minima=96
+PASS 0.23 additional partial pruned key fixtures=5
+PASS 0.25 Metal signatures=104 verified=104 reference_minima=96
+PASS 0.25 B3 counts=104, grouped=56 retry=48
+PASS 0.25 WOTS public leaves=8192
+PASS 0.25 empty, no success, success, short tail, and final counter
+PASS 0.25 CPU signatures=104 verified=104 reference_minima=96
+PASS 0.25 additional partial pruned key fixtures=5

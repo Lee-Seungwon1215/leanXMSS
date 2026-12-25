@@ -13,14 +13,24 @@ const SOURCE: &str = concat!(
     include_str!("metal_trial/trial.metal")
 );
 const MAX_GROUPS: usize = 128;
+mod sliced;
+const DEFAULT: Config = Config {
+    threads: 64,
+    groups: 64,
+    budget: Budget::Fixed(16),
+};
 
-#[derive(Clone, Copy, Debug)]
+pub(crate) fn default_search() -> bool {
+    CONFIG.get() == Some(DEFAULT)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Budget {
     Fixed(u32),
     Adaptive { target_ns: u64 },
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
     pub threads: usize,
     pub groups: usize,
@@ -35,7 +45,9 @@ pub struct Sample {
     pub rounds: u64,
     pub group_rounds: u64,
     pub submissions: u64,
+    /// Includes the first command's WOTS work when the leaves are bundled.
     pub gpu_ns: u64,
+    /// With a shared submission this includes leaf generation.
     pub host: Duration,
     /// Groups with a hit in the final submission.
     pub hit_groups: usize,
@@ -43,15 +55,14 @@ pub struct Sample {
 
 struct Context {
     kernel: Arc<Kernel>,
+    slice_kernel: Arc<Kernel>,
     fixed: Buffer,
     window: Buffer,
     groups: Buffer,
 }
 
 thread_local! {
-    static CONFIG: Cell<Option<Config>> = const { Cell::new(Some(Config {
-        threads: 64, groups: 64, budget: Budget::Fixed(16)
-    })) };
+    static CONFIG: Cell<Option<Config>> = const { Cell::new(Some(DEFAULT)) };
     static CONTEXT: RefCell<Option<Context>> = const { RefCell::new(None) };
     #[cfg(feature = "metal-timings")]
     static SAMPLE: Cell<Option<Sample>> = const { Cell::new(None) };
@@ -62,9 +73,10 @@ impl Context {
         let runtime = MetalRuntime::global()?;
         Ok(Self {
             kernel: runtime.load_kernel(SOURCE, "least_trial_search")?,
+            slice_kernel: runtime.load_kernel(SOURCE, "least_trial_slice")?,
             fixed: runtime.shared_buffer(28 * 8)?,
-            window: runtime.shared_buffer(2 * 8)?,
-            groups: runtime.shared_buffer(MAX_GROUPS * 8)?,
+            window: runtime.shared_buffer(sliced::RANGE_BYTES)?,
+            groups: runtime.shared_buffer(sliced::RESULT_BYTES)?,
         })
     }
 }
@@ -158,6 +170,10 @@ impl Context {
             fixed[27 - i / 8] |= u64::from(b) << (8 * (i % 8));
         }
         write_words(&self.fixed, &fixed);
+        if config == DEFAULT {
+            return self.search_sliced(range);
+        }
+        // Custom grids and adaptive budgets retain the group-local search.
         let buffers = [&self.fixed, &self.window, &self.groups];
         let bindings: [_; 3] = std::array::from_fn(|index| BufferBinding {
             index,

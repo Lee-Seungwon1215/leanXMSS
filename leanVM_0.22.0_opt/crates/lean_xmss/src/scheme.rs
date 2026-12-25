@@ -126,19 +126,28 @@ pub fn sign(sk: &LeanXmssExpandedSecretKey, message: &Message, leaf_index: LeafI
         "leaf index {leaf_index} is outside the pruned key's range"
     );
     let (pp, seed) = (&sk.public_key.public_param, scheme_seed(&sk.key_seed));
-    #[cfg(feature = "m2-stages")]
-    let ots = tracing::info_span!("WOTS sign").entered();
-    let (randomizer, chain_values) = wots_sign(pp, &seed, leaf_index, message).expect("an admissible encoding");
-    #[cfg(feature = "m2-stages")]
-    drop(ots);
-    #[cfg(feature = "m2-stages")]
-    let _stage = tracing::info_span!("Authentication path").entered();
-    LeanXmssSignature {
-        leaf_index,
-        randomizer,
-        chain_values,
-        path: sk.tree.path(pp, &seed, leaf_index),
+    let sign_one = || {
+        #[cfg(feature = "m2-stages")]
+        let ots = tracing::info_span!("WOTS sign").entered();
+        let (randomizer, chain_values) = wots_sign(pp, &seed, leaf_index, message).expect("an admissible encoding");
+        #[cfg(feature = "m2-stages")]
+        drop(ots);
+        #[cfg(feature = "m2-stages")]
+        let _stage = tracing::info_span!("Authentication path").entered();
+        LeanXmssSignature {
+            leaf_index,
+            randomizer,
+            chain_values,
+            path: sk.tree.path(pp, &seed, leaf_index),
+        }
+    };
+    #[cfg(all(feature = "metal-trial", target_os = "macos"))]
+    {
+        let under = crate::tree::subtree_leaves(&sk.tree.leaves, leaf_index);
+        crate::metal_wots::with_subtree(pp, &seed, under, sign_one)
     }
+    #[cfg(not(all(feature = "metal-trial", target_os = "macos")))]
+    sign_one()
 }
 
 #[cfg(feature = "std")]
