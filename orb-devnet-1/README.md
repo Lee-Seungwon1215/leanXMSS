@@ -1,5 +1,7 @@
 # orb-devnet-1 조건의 Lighthouse · leanXMSS 실험
 
+[하위 트리 캐시 실험 소스](cachevc/) · [캐시 적용 전후 CPU·GPU 교차 측정 결과](../results/m2-lighthouse-b3-cache-2026-12-26/)
+
 [다건 서명 실험 소스](multivc/) · [1~256건 CPU·GPU 교차 측정 결과](../results/m2-lighthouse-b3-multisign-2026-12-26/)
 
 Apple M2에서 Lighthouse의 Izar 투표 서명과 검증을 CPU와 Metal로 비교했다. [실험 결과](../results/m2-orb-devnet-1-2026-12-25/README.md)와 [원자료 재집계 방법](../results/m2-orb-devnet-1-2026-12-25/RUN.ko.md)을 함께 제공한다.

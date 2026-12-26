@@ -1,0 +1,4 @@
+*.csv -text whitespace=cr-at-eol
+*.patch -text whitespace=-blank-at-eol,-blank-at-eof
+*.json -text
+*.rs -text

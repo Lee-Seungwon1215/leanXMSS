@@ -1,0 +1,192 @@
+--- a/crates/lean_xmss/src/lib.rs
++++ b/crates/lean_xmss/src/lib.rs
+@@ -53,6 +53,8 @@
+ 
+ mod scheme;
+ mod tree;
++#[cfg(feature = "std")]
++pub use tree::{cache_select, cache_status};
+ mod wots;
+ 
+ use hash::*;
+--- a/crates/lean_xmss/src/scheme.rs
++++ b/crates/lean_xmss/src/scheme.rs
+@@ -127,6 +127,7 @@
+         "leaf index {leaf_index} is outside the pruned key's range"
+     );
+     let (pp, root, seed) = (&sk.public_key.public_param, &sk.public_key.merkle_root, &sk.key_seed);
++    let lookup = sk.tree.lookup(leaf_index);
+     let sign_one = || {
+         #[cfg(feature = "m2-stages")]
+         let ots = tracing::info_span!("WOTS sign").entered();
+@@ -140,11 +141,16 @@
+             leaf_index,
+             randomizer,
+             chain_values,
+-            path: sk.tree.path(pp, seed, leaf_index),
++            path: sk.tree.path(pp, seed, leaf_index, &lookup),
+         }
+     };
+     #[cfg(all(feature = "metal-trial", target_os = "macos"))]
+     {
++        // A hit needs only the original Metal trial search. Do not stage
++        // a WOTS bundle, which would have no consumer on this path.
++        if matches!(&lookup, Lookup::Hit(_)) {
++            return sign_one();
++        }
+         let under = crate::tree::subtree_leaves(&sk.tree.leaves, leaf_index);
+         crate::metal_wots::with_subtree(pp, seed, under, sign_one)
+     }
+@@ -320,7 +326,7 @@
+             leaf_index: 6,
+             randomizer: signed.randomizer,
+             chain_values: wots_open(pp, &seed, 6, &x),
+-            path: sk.tree.path(pp, &seed, 6),
++            path: sk.tree.path(pp, &seed, 6, &Lookup::Off),
+         };
+         let leaf = wots_pk(pp, 6, &chain_ends(pp, 6, &x, &moved.chain_values));
+         assert_eq!(tree_fold(pp, 6, leaf, &moved.path), *root);
+--- a/crates/lean_xmss/src/tree.rs
++++ b/crates/lean_xmss/src/tree.rs
+@@ -91,12 +91,56 @@
+     levels(pp, seed, leaves, 0, CACHED_LEVEL, base)
+ }
+ 
++// cachevc: in-memory subtree cache
++#[cfg(feature = "std")]
++use std::sync::{Arc, Mutex};
++
++#[cfg(feature = "std")]
++thread_local! {
++    static MODE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
++    static STATUS: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
++}
++
++/// Select the signing thread's cache slot. 0 disables caching, 1/2 select
++/// CPU/GPU, 3/4 clear that slot on each lookup. The backend is set separately.
++#[cfg(feature = "std")]
++pub fn cache_select(mode: u8) {
++    assert!(mode <= 4, "unknown subtree cache mode");
++    MODE.set(mode);
++    STATUS.set(0);
++}
++
++/// Result of the most recent signing lookup on this thread: 0 off, 1 miss, 2 hit.
++#[cfg(feature = "std")]
++pub fn cache_status() -> u8 {
++    STATUS.get()
++}
++
++// The key owns both slots. No seed, PRF state, chain starts or signatures
++// enter this cache. An immutable snapshot pins a hit across WOTS signing.
++#[cfg(feature = "std")]
++pub(crate) struct LowerBlock {
++    index: u32,
++    levels: Vec<Vec<Digest>>,
++}
++
++#[cfg(feature = "std")]
++type Slot = Mutex<Option<Arc<LowerBlock>>>;
++
++#[cfg(feature = "std")]
++pub(crate) enum Lookup<'a> {
++    Off,
++    Miss(&'a Slot),
++    Hit(Arc<LowerBlock>),
++}
++
+ /// A key's tree over `leaves`, every leaf unless the key is pruned: its real nodes from
+ /// [`CACHED_LEVEL`] up, level `CACHED_LEVEL + k` at `upper[k]`.
+ #[cfg(feature = "std")]
+ pub(crate) struct Tree {
+     pub(crate) leaves: RangeInclusive<LeafIndex>,
+     upper: Vec<Vec<Digest>>,
++    lower_cache: [Slot; 2],
+ }
+ 
+ #[cfg(feature = "std")]
+@@ -111,7 +155,7 @@
+     /// The tree over `cached`, its nodes at [`CACHED_LEVEL`].
+     fn over(pp: &PublicParam, seed: &SecretKey, leaves: RangeInclusive<LeafIndex>, cached: Vec<Digest>) -> Self {
+         let upper = levels(pp, seed, &leaves, CACHED_LEVEL, LOG_LIFETIME, cached);
+-        Self { leaves, upper }
++        Self { leaves, upper, lower_cache: Default::default() }
+     }
+ 
+     /// The tree over the bytes of [`Self::cached`], if they are as many nodes as `leaves`, not empty, has.
+@@ -137,9 +181,47 @@
+         self.upper[LOG_LIFETIME - CACHED_LEVEL][0]
+     }
+ 
++    // Never hold a slot lock over GPU submission, signing or hashing.
++    pub(crate) fn lookup(&self, leaf: LeafIndex) -> Lookup<'_> {
++        let mode = MODE.get();
++        if mode == 0 {
++            STATUS.set(0);
++            return Lookup::Off;
++        }
++        let slot = &self.lower_cache[usize::from((mode - 1) % 2)];
++        let mut current = slot.lock().expect("subtree cache lock");
++        if mode >= 3 {
++            *current = None;
++        }
++        if let Some(block) = current.as_ref().filter(|b| b.index == above(leaf, CACHED_LEVEL)) {
++            STATUS.set(2);
++            return Lookup::Hit(Arc::clone(block));
++        }
++        STATUS.set(1);
++        Lookup::Miss(slot)
++    }
++
+     /// The path of `leaf`, a leaf of the tree.
+-    pub(crate) fn path(&self, pp: &PublicParam, seed: &SecretKey, leaf: LeafIndex) -> [Digest; LOG_LIFETIME] {
++    pub(crate) fn path(
++        &self,
++        pp: &PublicParam,
++        seed: &SecretKey,
++        leaf: LeafIndex,
++        lookup: &Lookup<'_>,
++    ) -> [Digest; LOG_LIFETIME] {
+         let under = subtree_leaves(&self.leaves, leaf);
++        let collect_path = |lower: &[Vec<Digest>]| {
++            core::array::from_fn(|level| {
++                let (nodes, first) = match level.checked_sub(CACHED_LEVEL) {
++                    None => (&lower[level], *under.start()),
++                    Some(k) => (&self.upper[k], *self.leaves.start()),
++                };
++                node_or_surrogate(pp, seed, nodes, first, level, above(leaf, level) ^ 1)
++            })
++        };
++        if let Lookup::Hit(block) = lookup {
++            return collect_path(&block.levels);
++        }
+         #[cfg(all(feature = "metal", target_os = "macos"))]
+         let lower = {
+             let base = crate::metal_wots::sign_leaves(pp, seed, *under.start(), under.clone().count());
+@@ -147,13 +229,19 @@
+         };
+         #[cfg(not(all(feature = "metal", target_os = "macos")))]
+         let lower = subtree(pp, seed, &under);
+-        core::array::from_fn(|level| {
+-            let (nodes, first) = match level.checked_sub(CACHED_LEVEL) {
+-                None => (&lower[level], *under.start()),
+-                Some(k) => (&self.upper[k], *self.leaves.start()),
+-            };
+-            node_or_surrogate(pp, seed, nodes, first, level, above(leaf, level) ^ 1)
+-        })
++        let path = collect_path(&lower);
++        if let Lookup::Miss(slot) = lookup {
++            // A pruned key may start after block zero, or span partial blocks.
++            let index = above(leaf, CACHED_LEVEL);
++            let offset = (index - above(*self.leaves.start(), CACHED_LEVEL)) as usize;
++            let mut lower = lower;
++            let top = lower.pop().expect("missing subtree root");
++            assert!(top.as_slice() == [self.upper[0][offset]], "subtree root mismatch");
++            debug_assert_eq!(lower.len(), CACHED_LEVEL);
++            let block = Arc::new(LowerBlock { index, levels: lower });
++            *slot.lock().expect("subtree cache lock") = Some(block);
++        }
++        path
+     }
+ }
+ 

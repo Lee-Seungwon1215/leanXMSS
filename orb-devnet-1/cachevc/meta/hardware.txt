@@ -1,0 +1,5 @@
+machdep.cpu.brand_string: Apple M2
+hw.memsize: 8589934592
+hw.ncpu: 8
+hw.perflevel0.physicalcpu: 4
+hw.perflevel1.physicalcpu: 4

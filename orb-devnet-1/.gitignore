@@ -19,3 +19,16 @@ __pycache__/
 /multivc/target/
 /multivc/tables/
 /multivc/oracle_results.json
+/cb22/
+/cb23/
+/cb25/
+/cachevc/bin/
+/cachevc/lean22/
+/cachevc/lean23/
+/cachevc/lean25/
+/cachevc/log/
+/cachevc/raw/
+/cachevc/target/
+/cachevc/tables/
+/cachevc/tools/
+/cachevc/oracle_results.json
