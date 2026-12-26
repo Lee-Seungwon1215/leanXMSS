@@ -1,5 +1,7 @@
 # orb-devnet-1 조건의 Lighthouse · leanXMSS 실험
 
+[다건 서명 실험 소스](multivc/) · [1~256건 CPU·GPU 교차 측정 결과](../results/m2-lighthouse-b3-multisign-2026-12-26/)
+
 Apple M2에서 Lighthouse의 Izar 투표 서명과 검증을 CPU와 Metal로 비교했다. [실험 결과](../results/m2-orb-devnet-1-2026-12-25/README.md)와 [원자료 재집계 방법](../results/m2-orb-devnet-1-2026-12-25/RUN.ko.md)을 함께 제공한다.
 
 [orb-devnet-1 초안](https://notes.ethereum.org/@ethpandaops/orb-devnet-1)이 지정한 XMSS 버전은 0.25.0이다. 0.22.0과 0.23.0은 공개키, 메시지, 서명 길이와 저장 형식을 버전에 맞춰 수정한 독립 실험이다. 세 버전 모두 [Lighthouse fbd087d](https://github.com/sigp/lighthouse/tree/fbd087d2ebafcb5944a1e1a80e868efd13f21720)를 사용한다.

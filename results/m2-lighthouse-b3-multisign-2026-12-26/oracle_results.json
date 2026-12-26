@@ -1,0 +1,38 @@
+[
+  {
+    "series": "main",
+    "version": "22",
+    "positive": 12052,
+    "wrong_root_rejected": 12052
+  },
+  {
+    "series": "full",
+    "version": "22",
+    "positive": 64622,
+    "wrong_root_rejected": 64622
+  },
+  {
+    "series": "main",
+    "version": "23",
+    "positive": 12052,
+    "wrong_root_rejected": 12052
+  },
+  {
+    "series": "full",
+    "version": "23",
+    "positive": 64622,
+    "wrong_root_rejected": 64622
+  },
+  {
+    "series": "main",
+    "version": "25",
+    "positive": 12052,
+    "wrong_root_rejected": 12052
+  },
+  {
+    "series": "full",
+    "version": "25",
+    "positive": 64622,
+    "wrong_root_rejected": 64622
+  }
+]

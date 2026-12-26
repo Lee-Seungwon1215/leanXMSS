@@ -1,0 +1,72 @@
+
+running 1 test
+test izar_tests::orb_multi_sign ... MULTI_READY workers=8 keys=256 first_leaf=32
+MULTI_OK step=0 phase=0 r=0 n=16 epoch=100 max_next_leaf=33
+MULTI_OK step=9 phase=1 r=0 n=256 epoch=109 max_next_leaf=35
+MULTI_OK step=15 phase=1 r=0 n=2 epoch=115 max_next_leaf=37
+MULTI_OK step=19 phase=1 r=0 n=128 epoch=119 max_next_leaf=38
+MULTI_OK step=21 phase=1 r=1 n=256 epoch=121 max_next_leaf=39
+MULTI_OK step=30 phase=1 r=1 n=7 epoch=130 max_next_leaf=42
+MULTI_OK step=36 phase=1 r=1 n=128 epoch=136 max_next_leaf=42
+MULTI_OK step=38 phase=1 r=2 n=128 epoch=138 max_next_leaf=43
+MULTI_OK step=45 phase=1 r=2 n=6 epoch=145 max_next_leaf=43
+MULTI_OK step=54 phase=1 r=2 n=256 epoch=154 max_next_leaf=46
+MULTI_OK step=60 phase=1 r=3 n=2 epoch=160 max_next_leaf=47
+MULTI_OK step=68 phase=1 r=3 n=256 epoch=168 max_next_leaf=48
+MULTI_OK step=73 phase=1 r=3 n=128 epoch=173 max_next_leaf=50
+MULTI_OK step=75 phase=1 r=4 n=32 epoch=175 max_next_leaf=51
+MULTI_OK step=82 phase=1 r=4 n=128 epoch=182 max_next_leaf=52
+MULTI_OK step=84 phase=1 r=4 n=256 epoch=184 max_next_leaf=53
+MULTI_OK step=90 phase=1 r=4 n=14 epoch=190 max_next_leaf=53
+MULTI_OK step=92 phase=1 r=5 n=256 epoch=192 max_next_leaf=54
+MULTI_OK step=101 phase=1 r=5 n=128 epoch=201 max_next_leaf=54
+MULTI_OK step=105 phase=1 r=5 n=16 epoch=205 max_next_leaf=54
+MULTI_OK step=112 phase=1 r=6 n=256 epoch=212 max_next_leaf=56
+MULTI_OK step=117 phase=1 r=6 n=128 epoch=217 max_next_leaf=56
+MULTI_OK step=120 phase=1 r=6 n=8 epoch=220 max_next_leaf=57
+MULTI_OK step=135 phase=1 r=7 n=4 epoch=235 max_next_leaf=57
+MULTI_OK step=140 phase=1 r=7 n=128 epoch=240 max_next_leaf=59
+MULTI_OK step=145 phase=1 r=7 n=256 epoch=245 max_next_leaf=60
+MULTI_OK step=150 phase=1 r=8 n=32 epoch=250 max_next_leaf=60
+MULTI_OK step=152 phase=1 r=8 n=256 epoch=252 max_next_leaf=61
+MULTI_OK step=157 phase=1 r=8 n=128 epoch=257 max_next_leaf=63
+MULTI_OK step=165 phase=1 r=9 n=16 epoch=265 max_next_leaf=63
+MULTI_OK step=169 phase=1 r=9 n=256 epoch=269 max_next_leaf=65
+MULTI_OK step=178 phase=1 r=9 n=128 epoch=278 max_next_leaf=66
+MULTI_OK step=180 phase=1 r=9 n=12 epoch=280 max_next_leaf=66
+MULTI_OK step=186 phase=1 r=10 n=256 epoch=286 max_next_leaf=68
+MULTI_OK step=187 phase=1 r=10 n=128 epoch=287 max_next_leaf=69
+MULTI_OK step=195 phase=1 r=10 n=10 epoch=295 max_next_leaf=70
+MULTI_OK step=209 phase=1 r=11 n=128 epoch=309 max_next_leaf=72
+MULTI_OK step=210 phase=1 r=11 n=14 epoch=310 max_next_leaf=72
+MULTI_OK step=215 phase=1 r=11 n=256 epoch=315 max_next_leaf=73
+MULTI_OK step=223 phase=1 r=12 n=256 epoch=323 max_next_leaf=74
+MULTI_OK step=225 phase=1 r=12 n=7 epoch=325 max_next_leaf=74
+MULTI_OK step=230 phase=1 r=12 n=128 epoch=330 max_next_leaf=74
+MULTI_OK step=240 phase=1 r=13 n=16 epoch=340 max_next_leaf=74
+MULTI_OK step=247 phase=1 r=13 n=128 epoch=347 max_next_leaf=75
+MULTI_OK step=250 phase=1 r=13 n=256 epoch=350 max_next_leaf=76
+MULTI_OK step=254 phase=1 r=14 n=128 epoch=354 max_next_leaf=77
+MULTI_OK step=255 phase=1 r=14 n=14 epoch=355 max_next_leaf=77
+MULTI_OK step=270 phase=1 r=14 n=256 epoch=370 max_next_leaf=80
+MULTI_OK step=272 phase=1 r=15 n=128 epoch=372 max_next_leaf=81
+MULTI_OK step=284 phase=1 r=15 n=256 epoch=384 max_next_leaf=83
+MULTI_OK step=285 phase=1 r=15 n=2 epoch=385 max_next_leaf=83
+MULTI_OK step=295 phase=1 r=16 n=256 epoch=395 max_next_leaf=85
+MULTI_OK step=296 phase=1 r=16 n=128 epoch=396 max_next_leaf=86
+MULTI_OK step=300 phase=1 r=16 n=64 epoch=400 max_next_leaf=87
+MULTI_OK step=314 phase=1 r=17 n=256 epoch=414 max_next_leaf=88
+MULTI_OK step=315 phase=1 r=17 n=4 epoch=415 max_next_leaf=88
+MULTI_OK step=318 phase=1 r=17 n=128 epoch=418 max_next_leaf=88
+MULTI_OK step=327 phase=1 r=18 n=256 epoch=427 max_next_leaf=89
+MULTI_OK step=330 phase=1 r=18 n=24 epoch=430 max_next_leaf=89
+MULTI_OK step=331 phase=1 r=18 n=128 epoch=431 max_next_leaf=89
+MULTI_OK step=345 phase=1 r=19 n=16 epoch=445 max_next_leaf=91
+MULTI_OK step=352 phase=1 r=19 n=256 epoch=452 max_next_leaf=93
+MULTI_OK step=360 phase=1 r=19 n=64 epoch=460 max_next_leaf=93
+MULTI_OK step=361 phase=1 r=19 n=128 epoch=461 max_next_leaf=93
+MULTI_END last_epoch=461 max_next_leaf=93
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 121.45s
+

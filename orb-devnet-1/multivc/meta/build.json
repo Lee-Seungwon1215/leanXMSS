@@ -1,0 +1,29 @@
+{
+  "22": {
+    "instrumented": {
+      "crypto/xmss/src/lib.rs": "bd7de5392a1ebbc1031f3a3f17a86e9e4f3135f9161e4ad40c3a5fb070e89e6d",
+      "validator_client/signing_method/src/pq.rs": "8582d82ddf8bdee96367376d619d0b0437f4ba867220595b1f82fbc45baef4e0",
+      "validator_client/lighthouse_validator_store/src/izar.rs": "91078acec79c859ee1d1b31eadd6d67de6ba5a4c4e65a602de56f3c32986da55",
+      "validator_client/lighthouse_validator_store/src/izar_tests.rs": "01a00162b1081b9e5a954cb78d0063180ab1bb521879f8da729d6d17270a7b1a"
+    },
+    "binary": "a2fdcc293524dca906a3da895c3ccd1f4e68d008a541a79591e0bf861af0458a"
+  },
+  "23": {
+    "instrumented": {
+      "crypto/xmss/src/lib.rs": "7253c35c6198294c38fd18c4a5f53c4f6ba8297a37affea986c513dbf199a912",
+      "validator_client/signing_method/src/pq.rs": "e83904336b4e4a7946fae6ae30dca8d516695dfd2c7e046c390c53ace025183f",
+      "validator_client/lighthouse_validator_store/src/izar.rs": "91078acec79c859ee1d1b31eadd6d67de6ba5a4c4e65a602de56f3c32986da55",
+      "validator_client/lighthouse_validator_store/src/izar_tests.rs": "2c27275a49cf216bb1f83846d509c34b2297e06e28fee9f535008b7ed2520b57"
+    },
+    "binary": "08e7ca417064fa38998646c1515623305c2f84bcc6ee21cd2cf7631dd6b7b2ab"
+  },
+  "25": {
+    "instrumented": {
+      "crypto/xmss/src/lib.rs": "0a80f2926a87b4be7e70e72bce0772274824132b1a97fa586f1fb76b13219501",
+      "validator_client/signing_method/src/pq.rs": "3ca125b22a79bc17dc92c9f095e2fc45d7d8fa23b942415cb1a5c0799147b476",
+      "validator_client/lighthouse_validator_store/src/izar.rs": "91078acec79c859ee1d1b31eadd6d67de6ba5a4c4e65a602de56f3c32986da55",
+      "validator_client/lighthouse_validator_store/src/izar_tests.rs": "39ee53302e1602ff30585895f80b7be97094c8cb0d6ef527b075cf13fcecb2af"
+    },
+    "binary": "cbd8319d3ce58121b9a164ca95985c9d803476723105cda2ad811e655acf0f2a"
+  }
+}

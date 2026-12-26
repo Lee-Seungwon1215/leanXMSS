@@ -1,0 +1,9 @@
+{
+  "binary_sha256": "a2fdcc293524dca906a3da895c3ccd1f4e68d008a541a79591e0bf861af0458a",
+  "start": 1798245795.359859,
+  "first_leaf": 32,
+  "thermal_start": "1798245795,0,0",
+  "finish": 1798245915.315171,
+  "thermal_finish": "1798245915,0,0",
+  "status": 0
+}

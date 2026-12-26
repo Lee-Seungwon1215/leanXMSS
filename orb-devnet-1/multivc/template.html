@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lighthouse 다건 서명 · Apple M2</title>
+<style>
+:root{color-scheme:light;--ink:#10243b;--muted:#4e6274;--rule:#dce5eb;--teal:#017362;--blue:#2f5cb0;--brown:#ab5426}
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;word-break:keep-all;line-height:1.62}
+main{max-width:1160px;margin:auto;padding:36px 22px 68px}h1{font-size:clamp(28px,4vw,44px);line-height:1.25;letter-spacing:-.04em;margin:12px 0}
+h2{font-size:22px;margin:0 0 10px;letter-spacing:-.025em}p{margin:6px 0 14px}strong,th{font-weight:650}small,.note{font-size:14px;color:var(--muted)}
+.eyebrow{font-size:12px;font-weight:750;letter-spacing:.13em;color:var(--teal)}section,.tile{border:1px solid var(--rule);background:white;border-radius:16px;padding:22px;box-shadow:0 4px 9px #253a5503}section{margin-top:20px}
+.legend,.tools,.kpis{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.legend{gap:20px}.legend span{font-weight:700;font-size:14px}.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:24px}.tile{border-top:4px solid var(--v);padding:16px 22px}.tile b{font-size:32px;letter-spacing:-.035em;display:block;color:var(--v)}.tile strong{font-size:15px}.tile div{font-size:14px}
+button,select,input{font:inherit;font-size:14px;border-radius:8px;border:1px solid #c7d4df;background:#fff;color:var(--ink);padding:7px 12px}button{cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+input[type=range]{accent-color:var(--teal);padding:0;flex:1;min-width:125px}input[type=number]{width:82px}label{font-size:14px}.tools{margin:8px 0 14px}.plot{overflow:auto}.plot svg{display:block;width:100%;min-width:540px;font-size:13px}
+.scroller{overflow:auto;max-height:590px}table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px;white-space:nowrap;text-align:right}td,th{padding:9px 11px;border-bottom:1px solid var(--rule)}th{background:#edf3f6;position:sticky;top:0;z-index:2;font-size:13px}th:first-child,td:first-child{position:sticky;left:0;text-align:left;background:#f4f7f9;font-weight:650}th:first-child{z-index:3}tbody tr:hover td,.picked td{background:#e7f5f0}.speed{font-weight:750;color:var(--teal)}.sub{font-size:12px;color:var(--muted)}.mark td{border-bottom-color:#9bb8c5}
+#batch tr{cursor:pointer}#tip{padding:14px;background:#eff7f5;border-radius:10px;color:#155f52;margin:12px 0;font-size:15px}details{margin:14px 0;color:var(--muted);font-size:14px}summary{font-weight:650;cursor:pointer}li{margin-bottom:8px}code{font-size:13px}a{color:var(--blue)}footer{margin:20px 4px;color:var(--muted);font-size:13px}
+@media(max-width:700px){main{padding:20px 10px}section,.tile{padding:15px}.kpis{grid-template-columns:1fr}.tile b{font-size:26px;display:inline-block;margin-left:12px}td,th{padding:8px}h2{font-size:20px}}
+@media print{body{background:white}section{break-inside:avoid}.tools{display:none}.scroller{max-height:none}main{padding:0}td,th{padding:4px}table{font-size:11px}}
+</style></head>
+<body><main>
+<header><div class="eyebrow">LIGHTHOUSE &nbsp; / &nbsp; IZAR &nbsp; / &nbsp; APPLE M2 &nbsp; · &nbsp; 2026.12.26</div>
+<h1>검증자 여러 명이 동시에 서명할 때</h1>
+<p>서로 다른 키로 같은 투표에 서명했다. Lighthouse에 요청을 한 번에 보낸 시점부터 마지막 서명이 돌아올 때까지 CPU와 Metal B3를 비교했다.</p>
+<div class="kpis" id="cards"></div>
+<p class="note">위 세 수치는 256건 전체 완료 시간의 중앙값을 비교한 결과다. 각 버전에서 CPU 먼저 10회, GPU 먼저 10회로 측정했다.</p>
+<div id="finding"></div></header>
+<section><h2>서명 건수에 따른 변화</h2>
+<div class="tools" id="metrics"><button data-val="speedup" aria-pressed="true">가속비</button><button data-val="cpu_ms" aria-pressed="false">CPU 전체 시간</button><button data-val="gpu_ms" aria-pressed="false">GPU 전체 시간</button><button data-val="gpu_signatures_per_second" aria-pressed="false">GPU 초당 서명 수</button></div>
+<div id="legend" class="legend"></div><div class="plot" id="plot"></div>
+<div class="note">점은 20쌍씩 잰 18개 건수다. 가로축은 건수가 두 배가 될 때마다 같은 간격으로 표시했다. 선은 추세를 읽기 위한 보조선이다.</div>
+</section>
+<section id="inspect"><h2>건수별 시간과 병목 확인</h2><div class="tools">
+<label for="size">서명 건수</label><input id="size" min="1" max="256" type="number" value="256"><input id="slider" min="1" max="256" type="range" aria-label="서명 건수 조절" value="256">
+<button id="prev">한 건 줄이기</button><button id="next">한 건 늘리기</button></div>
+<div id="tip"></div>
+<div class="scroller" id="comparison"></div>
+<p class="note">시간 단위는 ms다. 첫 응답은 처음으로 결과 묶음이 도착한 시간이다. 전체 시간에는 나머지 작업이 완료될 때까지의 시간이 포함된다. p95는 20쌍 조건에서 각 장치별로 정렬한 19번째 값이다.</p>
+<h2 style="margin-top:26px">요청 한 건이 거친 단계</h2>
+<div class="scroller" id="stages"></div><p class="note">각 요청의 산술평균이다. 진입 전은 일괄 요청부터 개별 서명 함수 진입까지다. 서명에는 CPU·GPU 작업과 반환 대기가 포함된다. 최대 8개 작업이 겹치므로 요청별 시간을 더하면 전체 완료 시간보다 커질 수 있다.</p>
+<details open><summary>GPU 서명 안에서 걸린 시간</summary><div class="scroller" id="device"></div>
+<p>첫 명령에서 후보 탐색과 1,024개 리프 생성을 함께 수행한다. 추가 탐색이 필요하면 다시 제출한다. 호스트 구간에는 명령 구성, 제출, 대기, 결과 확인이 들어간다. Metal 구간은 한 요청이 제출한 명령들에 기록된 기기 시간의 합이다. 차이에는 여러 종류의 대기와 호스트 연산이 섞여 있다.</p></details></section>
+<section><h2>전체 결과표</h2><div class="tools"><label for="filter">표에 표시할 건수</label><select id="filter"><option value="main">20쌍씩 측정한 18개</option><option value="all">1~256건 전체</option><option value="full">2쌍씩 측정한 238개</option></select>
+<button id="csv">현재 표 CSV 저장</button></div>
+<p class="note">각 행을 누르면 위에서 단계별 시간을 볼 수 있다. 2쌍 결과는 탐색용이며 작은 순위 차이는 재측정이 필요하다.</p>
+<div class="scroller" id="batch"></div></section>
+<section><h2>이 결과로 판단할 수 있는 범위</h2>
+<ul>
+<li>8코어 Apple M2에서 Lighthouse 검증자 클라이언트의 로컬 서명 경로를 측정했다. 중복 서명 방지 DB와 자체 검증을 포함한다. 키 확장, 입력 생성, 네트워크 전파와 추가 검산은 시간에서 제외했다.</li>
+<li>시험용 256개 키를 사용했다. 첫 슬롯에 배정된 검증자 목록을 재사용해 서로 다른 모의 에포크에서 부하를 생성했다. 실제 슬롯에 모든 노드가 256건의 서명을 맡는다는 뜻은 아니다.</li>
+<li>추가 리프 캐시를 적용하지 않았다. 기존 B3는 한 서명 안에서 작업을 묶는다. 여러 서명을 받으면 각 서명이 같은 Metal 명령 큐에 작업을 제출한다.</li>
+<li>0.25는 이 실험에서 사용한 orb-devnet-1 기준 규격이다. 0.22와 0.23은 각각 해당 버전에 맞게 조정한 Lighthouse에서 실행했다. 버전 간에는 키·서명 길이와 입력이 다르다.</li>
+<li>한 쌍 안에서 두 구현은 같은 공개키, 리프, 메시지를 사용했다. CPU와 GPU의 서명 바이트와 후보 번호가 같은지 확인했다. 요청 건수와 실행 순서를 바꿔 가며 측정했다.</li></ul>
+</section>
+<footer>__CHECKS__<br>로컬 측정 자료 · Lighthouse fbd087d · 8개 동시 작업 · 단위 ms · 가속비 = CPU 중앙값 ÷ GPU 중앙값</footer>
+</main><script>
+const raw=__DATA__;
+const V=['0.22','0.23','0.25'],COL=['#2f5cb0','#ab5426','#017362'],el=s=>document.getElementById(s), f=(x,d=2)=>x==null?'—':x.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const A=raw.map(a=>a.map(v=>v[0])),num=Array.from({length:256},(_,i)=>i+1),get=(i,n)=>A[i][n-1],mains=num.filter(n=>get(0,n).pairs==20);
+let metric='speedup',sel=256,list=[];
+el('cards').innerHTML=V.map((v,i)=>{const d=get(i,256);return '<div class="tile" style="--v:'+COL[i]+'"><strong>'+v+' · 256건</strong><b>'+f(d.speedup)+'배</b><div>CPU '+f(d.cpu_ms)+' → GPU '+f(d.gpu_ms)+' ms</div><small>완료 시간 '+f(d.latency_reduction_pct,1)+'% 단축</small></div>'}).join('');
+el('finding').innerHTML='<strong>단건의 '+f(Math.min(...A.map(a=>a[0].speedup)))+'~'+f(Math.max(...A.map(a=>a[0].speedup)))+'배 가속이 256건에서는 '+f(Math.min(...A.map(a=>a[255].speedup)))+'~'+f(Math.max(...A.map(a=>a[255].speedup)))+'배가 됐다.</strong> 0.25에서 한 요청의 평균 DB 시간은 '+f(raw[2][255][2].db_enter_ms+raw[2][255][2].db_tx_ms)+'ms였고 서명 함수 안에서 보낸 시간은 '+f(raw[2][255][2].sign_ms)+'ms였다. 서명 중 GPU 명령 구간 외에 걸린 시간이 커졌다. 제출과 대기, 결과 확인이 이 시간에 포함된다.';
+el('legend').innerHTML=V.map((v,i)=>'<span style="color:'+COL[i]+'">● '+v+'</span>').join('');
+function draw(){
+ const X=n=>72+Math.log2(n)*108;
+ const max=Math.max(...A.flatMap(a=>mains.map(n=>a[n-1][metric]))),step=[.25,.5,1,2,5,10,20,50,100,200,250,400,500,1000].find(k=>k>=max/5)||1000,limit=Math.ceil(max/step)*step,Y=x=>278-x*244/limit,unit=metric==='speedup'?'배':metric.endsWith('_ms')?'ms':'건/초';
+ let s='<svg viewBox="0 0 980 324" role="img" aria-label="건수별 '+unit+' 추이">';
+ for(let x=0;x<=limit;x+=step){const y=Y(x);s+='<path stroke="#dce5eb" d="M72 '+y+'H940"/><text text-anchor="end" fill="#4e6274" x="63" y="'+(y+5)+'">'+x+'</text>'}
+ s+='<text x="40" y="19" fill="#4e6274">'+unit+'</text>';
+ for(let x=1;x<=256;x*=2)s+='<text text-anchor="middle" fill="#4e6274" x="'+X(x)+'" y="303">'+x+'건</text>';
+ if(metric==='speedup')s+='<path stroke="#69889a" stroke-dasharray="5,5" d="M72 '+Y(1)+'H940"/><text x="82" y="'+(Y(1)-6)+'" fill="#4e6274">1배 · CPU와 동일</text>';
+ V.forEach((v,i)=>{s+='<polyline stroke-width="2.6" fill="none" stroke="'+COL[i]+'" points="'+mains.map(n=>X(n)+','+Y(get(i,n)[metric])).join(' ')+'"/>';for(const n of mains)s+='<circle data-n="'+n+'" cx="'+X(n)+'" cy="'+Y(get(i,n)[metric])+'" r="4.4" fill="'+COL[i]+'" stroke="white" style="cursor:pointer"><title>'+v+' · '+n+'건 · '+f(get(i,n)[metric])+unit+'</title></circle>'});
+ el('plot').innerHTML=s+'</svg>';
+}
+const table=(head,rows,attr=()=>'',style=()=> '')=>'<table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr '+attr(i)+'>'+r.map((d,j)=>'<td class="'+style(j)+'">'+d+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+function choose(n,scroll=false){
+ sel=Math.min(256,Math.max(1,Math.round(n)||1));el('size').value=sel;el('slider').value=sel;
+ const a=raw.map(r=>r[sel-1]),k=a[0][0].pairs;
+ el('tip').textContent=sel+'건 · '+(k===20?'버전별 20쌍, CPU와 GPU가 각각 10번씩 먼저 실행됐다.':'버전별 2쌍의 탐색 결과다. CPU와 GPU가 각각 한 번씩 먼저 실행됐다.');
+ el('comparison').innerHTML=table(['버전','CPU 전체','GPU 전체','가속비','단축률','CPU 첫 응답','GPU 첫 응답','CPU p95','GPU p95','GPU 우세'],a.map(([d],i)=>[V[i],f(d.cpu_ms),f(d.gpu_ms),f(d.speedup)+'배',f(d.latency_reduction_pct,1)+'%',f(d.cpu_first_ms),f(d.gpu_first_ms),f(d.cpu_p95_ms),f(d.gpu_p95_ms),d.gpu_wins+' / '+k]),undefined,j=>j===3?'speed':'');
+ el('stages').innerHTML=table(['버전 · 장치','진입 전','작업 준비','DB 대기·진입','DB 처리','서명','자체 검증','평균 동시 작업 수'],a.flatMap(([d,c,g],i)=>[c,g].map((r,j)=>[V[i]+(j?' GPU':' CPU'),f(r.enter_ms,3),f(r.prepare_ms,3),f(r.db_enter_ms,3),f(r.db_tx_ms,3),f(r.sign_ms,3),f(r.self_verify_ms,3),f(r.worker_parallelism)])),i=>i%2?'class="mark"':'',j=>j===5?'speed':'');
+ el('device').innerHTML=table(['버전','서명 전체','탐색·리프 호스트 구간','Metal 구간','차이','평균 제출 수','1회 제출 비율'],a.map(([d,c,g],i)=>[V[i],f(g.sign_ms),f(g.trial_host_ms),f(g.device_ms),f(g.host_minus_device_ms),f(g.mean_submissions),f(g.one_submit_pct,1)+'%']));
+ document.querySelectorAll('#batch tbody tr').forEach(tr=>tr.classList.toggle('picked',+tr.dataset.n===sel));
+ if(scroll)el('inspect').scrollIntoView({behavior:'smooth'});
+}
+const header=['건수','쌍',...V.flatMap(v=>[v+' CPU (ms)',v+' GPU (ms)',v+' 가속비'])];
+function counts(){
+ const mode=el('filter').value;
+ list=num.filter(n=>mode==='all'||(mode==='main')===(get(0,n).pairs===20));
+ el('batch').innerHTML=table(header,list.map(n=>[n,get(0,n).pairs,...V.flatMap((v,i)=>{let d=get(i,n);return [f(d.cpu_ms),f(d.gpu_ms),f(d.speedup)+'배']})]),i=>'data-n="'+list[i]+'" class="'+(list[i]===sel?'picked':'')+'"',j=>j>1&&j%3===1?'speed':'');
+}
+el('filter').onchange=counts;
+el('batch').onclick=el('plot').onclick=e=>{let a=e.target.closest('[data-n]');if(a)choose(+a.dataset.n,true)};
+el('size').onchange=e=>choose(+e.target.value); el('slider').oninput=e=>choose(+e.target.value);
+el('next').onclick=()=>choose(sel+1); el('prev').onclick=()=>choose(sel-1);
+el('metrics').onclick=e=>{if(!e.target.dataset.val)return;metric=e.target.dataset.val;document.querySelectorAll('#metrics button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.val===metric)));draw()};
+el('csv').onclick=()=>{let lines=[header,...list.map(n=>[n,get(0,n).pairs,...V.flatMap((v,i)=>{let d=get(i,n);return [d.cpu_ms,d.gpu_ms,d.speedup]})])];let a=document.createElement('a');a.download='Lighthouse-B3.csv';a.href=URL.createObjectURL(new Blob(['\uFEFF'+lines.map(r=>r.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+draw();counts();choose(256);
+</script></body></html>

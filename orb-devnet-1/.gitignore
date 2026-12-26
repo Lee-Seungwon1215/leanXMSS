@@ -10,3 +10,12 @@
 /tmp/
 /tools/
 __pycache__/
+/mb22/
+/mb23/
+/mb25/
+/multivc/bin/
+/multivc/log/
+/multivc/raw/
+/multivc/target/
+/multivc/tables/
+/multivc/oracle_results.json

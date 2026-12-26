@@ -1,0 +1,86 @@
+[
+  {
+    "version": "22",
+    "series": "main",
+    "workers": 8,
+    "total_per_backend": 12052,
+    "measured_per_backend": 12020,
+    "first_leaf": 32,
+    "max_leaf": 92,
+    "thermal": [
+      "1798245795,0,0",
+      "1798245915,0,0"
+    ],
+    "seconds": 119.96
+  },
+  {
+    "version": "22",
+    "series": "full",
+    "workers": 8,
+    "total_per_backend": 64622,
+    "measured_per_backend": 64590,
+    "first_leaf": 320,
+    "max_leaf": 591,
+    "thermal": [
+      "1798247372,0,0",
+      "1798247961,0,0"
+    ],
+    "seconds": 588.69
+  },
+  {
+    "version": "23",
+    "series": "main",
+    "workers": 8,
+    "total_per_backend": 12052,
+    "measured_per_backend": 12020,
+    "first_leaf": 32,
+    "max_leaf": 92,
+    "thermal": [
+      "1798245915,0,0",
+      "1798246037,0,0"
+    ],
+    "seconds": 122.63
+  },
+  {
+    "version": "23",
+    "series": "full",
+    "workers": 8,
+    "total_per_backend": 64622,
+    "measured_per_backend": 64590,
+    "first_leaf": 320,
+    "max_leaf": 591,
+    "thermal": [
+      "1798246773,0,0",
+      "1798247372,0,0"
+    ],
+    "seconds": 599.28
+  },
+  {
+    "version": "25",
+    "series": "main",
+    "workers": 8,
+    "total_per_backend": 12052,
+    "measured_per_backend": 12020,
+    "first_leaf": 32,
+    "max_leaf": 92,
+    "thermal": [
+      "1798246037,0,0",
+      "1798246159,0,0"
+    ],
+    "seconds": 121.47
+  },
+  {
+    "version": "25",
+    "series": "full",
+    "workers": 8,
+    "total_per_backend": 64622,
+    "measured_per_backend": 64590,
+    "first_leaf": 320,
+    "max_leaf": 591,
+    "thermal": [
+      "1798246177,0,0",
+      "1798246773,0,0"
+    ],
+    "seconds": 595.94
+  }
+]
