@@ -1,0 +1,20 @@
+
+running 15 tests
+test orb_replay::verify_vc_batch ... ignored, local Lighthouse VC fixture replay on Apple Metal
+test tests::a_key_needs_a_leaf ... ok
+test tests::cache_reloads_the_key ... ok
+test tests::cache_with_a_tampered_tree_level_is_refused ... ok
+test tests::public_key_tree_hash_root_is_that_of_two_chunks ... ok
+test tests::secret_key_from_seed_bytes ... ok
+test tests::serde_round_trip ... ok
+test tests::sign_and_verify ... ok
+test tests::signature_tree_hash_root_matches_independent_merkleization ... ok
+test tests::signing_outside_the_leaves_of_the_key_is_an_error ... ok
+test tests::sizes_match_the_spec ... ok
+test tests::ssz_round_trip ... ok
+test tests::the_public_key_depends_on_the_leaves ... ok
+test tests::verifies_the_lean_xmss_known_answer ... ok
+test tests::verify_binds_key_leaf_and_message ... ok
+
+test result: ok. 14 passed; 0 failed; 1 ignored; 0 measured; 1 filtered out; finished in 0.49s
+

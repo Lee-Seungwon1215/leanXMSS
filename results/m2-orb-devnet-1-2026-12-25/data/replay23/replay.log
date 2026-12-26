@@ -1,0 +1,9 @@
+
+running 1 test
+test orb_replay::verify_vc_batch ... ORB_PREFLIGHT gpu=false valid=384 altered_rejected=2
+ORB_REPLAY device=Apple M2 kernel=verify_indexed width=32 finish=Fused capacity=256
+ORB_PREFLIGHT gpu=true valid=384 altered_rejected=2
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.69s
+

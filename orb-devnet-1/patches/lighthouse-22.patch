@@ -1,0 +1,2368 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index bf1a1c1..da4c2a5 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1457,6 +1457,8 @@ dependencies = [
+  "int_to_bytes",
+  "itertools 0.14.0",
+  "kzg",
++ "libp2p",
++ "lighthouse_network",
+  "lighthouse_version",
+  "logging",
+  "maplit",
+@@ -5523,6 +5525,10 @@ dependencies = [
+  "tiny-keccak",
+ ]
+ 
++[[package]]
++name = "keccak256"
++version = "0.1.0"
++
+ [[package]]
+ name = "keccak256"
+ version = "0.1.0"
+@@ -5614,15 +5620,15 @@ name = "lean_vrf"
+ version = "0.1.0"
+ source = "git+https://github.com/leanEthereum/leanVM?rev=9e2be15fa108cebd2b374f20e7e5955af6cacdbf#9e2be15fa108cebd2b374f20e7e5955af6cacdbf"
+ dependencies = [
+- "keccak256",
++ "keccak256 0.1.0 (git+https://github.com/leanEthereum/leanVM?rev=9e2be15fa108cebd2b374f20e7e5955af6cacdbf)",
+ ]
+ 
+ [[package]]
+ name = "lean_xmss"
+ version = "0.1.0"
+-source = "git+https://github.com/leanEthereum/leanVM?rev=9e2be15fa108cebd2b374f20e7e5955af6cacdbf#9e2be15fa108cebd2b374f20e7e5955af6cacdbf"
+ dependencies = [
+- "keccak256",
++ "keccak256 0.1.0",
++ "metal-runtime",
+ ]
+ 
+ [[package]]
+@@ -6425,6 +6431,15 @@ dependencies = [
+  "tree_hash",
+ ]
+ 
++[[package]]
++name = "metal-runtime"
++version = "0.1.0"
++dependencies = [
++ "objc2",
++ "objc2-foundation",
++ "objc2-metal",
++]
++
+ [[package]]
+ name = "metastruct"
+ version = "0.1.4"
+@@ -7027,18 +7042,49 @@ dependencies = [
+ [[package]]
+ name = "objc2"
+ version = "0.6.5"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8"
+ dependencies = [
+  "objc2-encode",
+ ]
+ 
++[[package]]
++name = "objc2-core-foundation"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536"
++dependencies = [
++ "bitflags 2.13.2",
++ "dispatch2",
++ "objc2",
++]
++
+ [[package]]
+ name = "objc2-encode"
+ version = "4.1.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33"
+ 
++[[package]]
++name = "objc2-foundation"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
++dependencies = [
++ "bitflags 2.13.2",
++ "objc2",
++]
++
++[[package]]
++name = "objc2-metal"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a0125f776a10d00af4152d74616409f0d4a2053a6f57fa5b7d6aa2854ac04794"
++dependencies = [
++ "bitflags 2.13.2",
++ "objc2",
++ "objc2-core-foundation",
++ "objc2-foundation",
++]
++
+ [[package]]
+ name = "oid-registry"
+ version = "0.8.1"
+@@ -11510,6 +11556,7 @@ dependencies = [
+  "ethereum_ssz_derive",
+  "hex",
+  "lean_xmss",
++ "rayon",
+  "serde",
+  "serde_json",
+  "thiserror 2.0.21",
+diff --git a/Cargo.toml b/Cargo.toml
+index ba4ec9e..d0fc7a9 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -180,7 +180,7 @@ itertools = "0.14"
+ kzg = { path = "crypto/kzg" }
+ # leanVM bindings-v0.25.0
+ lean_vrf = { git = "https://github.com/leanEthereum/leanVM", rev = "9e2be15fa108cebd2b374f20e7e5955af6cacdbf" }
+-lean_xmss = { git = "https://github.com/leanEthereum/leanVM", rev = "9e2be15fa108cebd2b374f20e7e5955af6cacdbf" }
++lean_xmss = { path = "../../leanVM_0.22.0_opt/crates/lean_xmss" }
+ libp2p = { git = "https://github.com/libp2p/rust-libp2p", rev = "9eb8691cd760418305baab4d87c8f4e23573222f", default-features = false, features = ["identify", "yamux", "noise", "dns", "tcp", "tokio", "secp256k1", "macros", "metrics", "quic", "upnp", "gossipsub", "gossipsub-partial-messages"] }
+ libp2p-mplex = { git = "https://github.com/libp2p/rust-libp2p", rev = "9eb8691cd760418305baab4d87c8f4e23573222f" }
+ lighthouse_network = { path = "beacon_node/lighthouse_network" }
+@@ -310,6 +310,7 @@ inherits = "release"
+ debug = true
+ 
+ [patch.crates-io]
++objc2 = { path = "../tools/objc2" }
+ # FIXME(eip-7688): EIP-7688 development patches
+ ssz_types = { git = "https://github.com/sigp/ssz_types", rev = "b721193399d065fd863e9e05c06d39a9b9a9b105" }
+ milhouse = { git = "https://github.com/sigp/milhouse", rev = "d67aabd2a7c405b3c16f4aaff159b137dc5b5e38" }
+diff --git a/beacon_node/beacon_chain/Cargo.toml b/beacon_node/beacon_chain/Cargo.toml
+index 8350cdf..37dc266 100644
+--- a/beacon_node/beacon_chain/Cargo.toml
++++ b/beacon_node/beacon_chain/Cargo.toml
+@@ -7,6 +7,7 @@ edition = { workspace = true }
+ autotests = false # using a single test binary compiles faster
+ 
+ [features]
++orb-gossip = ["dep:lighthouse_network", "dep:libp2p"]
+ default = ["participation_metrics"]
+ spec-minimal = ["types/spec-minimal"]
+ # Writes debugging .ssz files to /tmp during block processing.
+@@ -21,6 +22,8 @@ ef_tests = ["fork_choice/test-utils"]
+ arbitrary = ["dep:arbitrary", "types/arbitrary"]
+ 
+ [dependencies]
++lighthouse_network = { workspace = true, optional = true }
++libp2p = { workspace = true, optional = true }
+ alloy-primitives = { workspace = true }
+ arbitrary = { workspace = true, optional = true }
+ bitvec = { workspace = true }
+diff --git a/beacon_node/beacon_chain/src/block_production/izar/tests.rs b/beacon_node/beacon_chain/src/block_production/izar/tests.rs
+index 4da4dc5..c4272c3 100644
+--- a/beacon_node/beacon_chain/src/block_production/izar/tests.rs
++++ b/beacon_node/beacon_chain/src/block_production/izar/tests.rs
+@@ -797,3 +797,814 @@ async fn orbit_telemetry_observes_native_packing_and_verification() {
+         assert_eq!(counts.generated, expected, "{event}");
+     }
+ }
++
++// ORB_PAIR_IZAR_V1
++fn orb_genesis() -> (H, Vec<xmss::XmssSecretKey>) {
++    let mut spec = ForkName::Izar.make_genesis_spec(E::default_spec());
++    spec.core_size = 16;
++    spec.orbit_size = 16;
++    let mut state = BeaconState::<E>::from_ssz_bytes(&empty_izar_state_bytes(), &spec).unwrap();
++    let slot = Slot::new(1);
++    let proof = vrf_proof(slot);
++    let root = compute_vrf_proof_root(&proof, slot).unwrap();
++    let keys = (1..=32)
++        .map(|seed| xmss::XmssSecretKey::from_seed_pruned(&[seed; 32], 0..=1023).unwrap())
++        .collect::<Vec<_>>();
++    for key in &keys {
++        let index = state
++            .add_izar_validator_to_registry(
++                &key.public_key(),
++                root,
++                Hash256::ZERO,
++                32_000_000_000,
++                &spec,
++            )
++            .unwrap();
++        let validator = state.get_validator_mut(index).unwrap();
++        validator.activation_epoch = E::genesis_epoch();
++        validator.activation_eligibility_epoch = E::genesis_epoch();
++    }
++    *state.fork_mut() = spec.fork_at_epoch(E::genesis_epoch());
++    *state.genesis_time_mut() = HARNESS_GENESIS_TIME;
++    *state.genesis_validators_root_mut() = state.update_validators_tree_hash_cache().unwrap();
++    initialize_attesting_sets(&mut state, &spec).unwrap();
++    let hash = execution_layer::test_utils::generate_genesis_block(Default::default(), 0)
++        .unwrap()
++        .block_hash;
++    *state.latest_block_hash_mut().unwrap() = hash;
++    let bid = state.latest_execution_payload_bid_mut().unwrap();
++    bid.parent_block_hash = hash;
++    // Use the v1.7.3 ssz_nil vector as an independent commitment for the first proposal.
++    bid.execution_requests_root =
++        "0x0b80410cfa53bcf5287d3c0fe0a5aed81982300c242b365a7bb2ee5af2a5c661"
++            .parse()
++            .unwrap();
++    state.latest_block_header_mut().body_root =
++        state_processing::genesis::genesis_block(&state, &spec)
++            .unwrap()
++            .body_root();
++    let harness = H::builder(E::default())
++        .spec(spec.clone().into())
++        .deterministic_keypairs(keys.len())
++        .node_custody_type(crate::custody_context::NodeCustodyType::Supernode)
++        .genesis_state_ephemeral_store(state)
++        .mock_execution_layer()
++        .build();
++    harness.advance_slot();
++    (harness, keys)
++}
++
++// Isolated GossipSub transport. TCP on a separate loopback port is only used
++// for the genesis equality check, negotiated listen port, and per-vote ACK.
++#[cfg(feature = "orb-gossip")]
++mod orb_gossip {
++    use super::E;
++    use futures::StreamExt;
++    use libp2p::gossipsub::{
++        self, Event, IdentTopic, MessageAcceptance, MessageAuthenticity, MessageId, ValidationMode,
++    };
++    use libp2p::{Multiaddr, PeerId, Swarm, SwarmBuilder, swarm::SwarmEvent};
++    use lighthouse_network::types::{
++        GossipEncoding, GossipKind, GossipTopic, PubsubMessage, SnappyTransform,
++    };
++    use tokio::io::{AsyncReadExt, AsyncWriteExt};
++    use tokio::net::TcpStream;
++    use types::{ChainSpec, ForkContext, Hash256, SingleAttestationIzar, Slot, SubnetId};
++
++    pub(super) struct Link {
++        swarm: Swarm<gossipsub::Behaviour<SnappyTransform>>,
++        context: ForkContext,
++        topic: IdentTopic,
++        pending: Option<(MessageId, PeerId)>,
++    }
++
++    impl Link {
++        pub(super) async fn new(
++            control: &mut TcpStream,
++            sender: bool,
++            spec: &ChainSpec,
++            slot: Slot,
++            genesis_validators_root: Hash256,
++        ) -> Self {
++            let context = ForkContext::new::<E>(slot, genesis_validators_root, spec);
++            let topic = IdentTopic::new(
++                GossipTopic::new(
++                    GossipKind::Attestation(SubnetId::from(0)),
++                    GossipEncoding::SSZSnappy,
++                    context.current_fork_digest(),
++                )
++                .to_string(),
++            );
++            let domain = spec.message_domain_valid_snappy;
++            let config = gossipsub::ConfigBuilder::default()
++                .max_transmit_size(spec.max_message_size())
++                .validate_messages()
++                .validation_mode(ValidationMode::Anonymous)
++                .flood_publish(true) // send to the one subscribed peer without waiting for graft
++                .message_id_fn(move |m| {
++                    // Lighthouse config::gossipsub_config, Altair and later.
++                    let topic_bytes = m.topic.as_str().as_bytes();
++                    let mut bytes = domain.to_vec();
++                    bytes.extend_from_slice(&(topic_bytes.len() as u64).to_le_bytes());
++                    bytes.extend_from_slice(topic_bytes);
++                    bytes.extend_from_slice(&m.data);
++                    MessageId::from(&ethereum_hashing::hash(&bytes)[..20])
++                })
++                .build()
++                .unwrap();
++            let transform =
++                SnappyTransform::new(spec.max_payload_size as usize, spec.max_compressed_len());
++            let mut behaviour = gossipsub::Behaviour::<SnappyTransform>::new_with_transform(
++                MessageAuthenticity::Anonymous,
++                config,
++                transform,
++            )
++            .unwrap();
++            assert!(behaviour.subscribe(&topic).unwrap());
++            let mut swarm = SwarmBuilder::with_new_identity()
++                .with_tokio()
++                .with_tcp(
++                    libp2p::tcp::Config::default().nodelay(true),
++                    libp2p::noise::Config::new,
++                    libp2p::yamux::Config::default,
++                )
++                .unwrap()
++                .with_behaviour(|_| behaviour)
++                .unwrap()
++                .with_swarm_config(|cfg| {
++                    cfg.with_idle_connection_timeout(std::time::Duration::from_secs(150))
++                })
++                .build();
++            if sender {
++                let port = control.read_u16().await.unwrap();
++                let addr = format!("/ip4/127.0.0.1/tcp/{port}")
++                    .parse::<Multiaddr>()
++                    .unwrap();
++                swarm.dial(addr).unwrap();
++                loop {
++                    match swarm.select_next_some().await {
++                        SwarmEvent::Behaviour(Event::Subscribed { topic: t, .. })
++                            if t == topic.hash() =>
++                        {
++                            break;
++                        }
++                        SwarmEvent::OutgoingConnectionError { error, .. } => panic!("{error:?}"),
++                        _ => {}
++                    }
++                }
++            } else {
++                swarm
++                    .listen_on("/ip4/127.0.0.1/tcp/0".parse().unwrap())
++                    .unwrap();
++                loop {
++                    if let SwarmEvent::NewListenAddr { mut address, .. } =
++                        swarm.select_next_some().await
++                    {
++                        let Some(libp2p::multiaddr::Protocol::Tcp(port)) = address.pop() else {
++                            panic!("non-TCP address")
++                        };
++                        assert_eq!(address.to_string(), "/ip4/127.0.0.1");
++                        control.write_u16(port).await.unwrap();
++                        break;
++                    }
++                }
++            }
++            println!(
++                "ORB_PEER sender={sender} transport=gossipsub topic={topic} peer={}",
++                swarm.local_peer_id()
++            );
++            Self {
++                swarm,
++                context,
++                topic,
++                pending: None,
++            }
++        }
++
++        pub(super) async fn send_wait_ack(
++            &mut self,
++            s: &mut TcpStream,
++            vote: &SingleAttestationIzar,
++        ) -> u8 {
++            let msg =
++                PubsubMessage::<E>::AttestationIzar(Box::new((SubnetId::from(0), vote.clone())));
++            let topics = msg.topics(GossipEncoding::SSZSnappy, &self.context);
++            assert_eq!(topics.len(), 1);
++            assert_eq!(topics[0].to_string(), self.topic.to_string());
++            let data = msg.encode(GossipEncoding::SSZSnappy);
++            self.swarm
++                .behaviour_mut()
++                .publish(self.topic.clone(), data)
++                .unwrap();
++            loop {
++                tokio::select! {
++                    ack = s.read_u8() => return ack.unwrap(),
++                    _ = self.swarm.select_next_some() => {}
++                }
++            }
++        }
++
++        pub(super) async fn receive(&mut self) -> SingleAttestationIzar {
++            assert!(self.pending.is_none());
++            loop {
++                if let SwarmEvent::Behaviour(Event::Message {
++                    message,
++                    message_id,
++                    propagation_source,
++                }) = self.swarm.select_next_some().await
++                {
++                    assert_eq!(message.topic, self.topic.hash());
++                    let msg =
++                        PubsubMessage::<E>::decode(&message.topic, &message.data, &self.context)
++                            .unwrap();
++                    let PubsubMessage::AttestationIzar(boxed) = msg else {
++                        panic!("wrong gossip message type")
++                    };
++                    let (subnet, vote) = *boxed;
++                    assert_eq!(subnet, SubnetId::from(0));
++                    self.pending = Some((message_id, propagation_source));
++                    return vote;
++                }
++            }
++        }
++
++        pub(super) fn accept(&mut self) {
++            let (id, source) = self.pending.take().unwrap();
++            assert!(self.swarm.behaviour_mut().report_message_validation_result(
++                &id,
++                &source,
++                MessageAcceptance::Accept,
++            ));
++        }
++    }
++}
++
++mod orb_wire {
++    use ssz::{Decode as _, Encode as _};
++    use std::time::Duration;
++    use tokio::io::{AsyncReadExt, AsyncWriteExt};
++    use tokio::net::TcpStream;
++    use tokio::time::timeout;
++    use types::{ChainSpec, Hash256, SingleAttestationIzar, Slot};
++
++    pub(super) struct Wire {
++        control: TcpStream,
++        #[cfg(feature = "orb-gossip")]
++        link: Option<Box<super::orb_gossip::Link>>,
++    }
++
++    const MAX_WAIT: Duration = Duration::from_secs(150);
++
++    impl Wire {
++        pub(super) async fn open(
++            socket: std::net::TcpStream,
++            sender: bool,
++            spec: &ChainSpec,
++            slot: Slot,
++            root: Hash256,
++        ) -> Self {
++            socket.set_nonblocking(true).unwrap();
++            let control = TcpStream::from_std(socket).unwrap();
++            let requested = std::env::var("ORB_TRANSPORT").unwrap_or_else(|_| "ssz".to_string());
++            assert!(matches!(requested.as_str(), "gossipsub" | "ssz"));
++            #[cfg(feature = "orb-gossip")]
++            {
++                let mut control = control;
++                let link = if requested == "gossipsub" {
++                    let new = super::orb_gossip::Link::new(&mut control, sender, spec, slot, root);
++                    Some(Box::new(
++                        timeout(MAX_WAIT, new).await.expect("peer setup timeout"),
++                    ))
++                } else {
++                    None
++                };
++                Self { control, link }
++            }
++            #[cfg(not(feature = "orb-gossip"))]
++            {
++                let _ = (sender, spec, slot, root);
++                assert_eq!(requested, "ssz", "build with orb-gossip to use GossipSub");
++                Self { control }
++            }
++        }
++
++        pub(super) fn transport(&self) -> &'static str {
++            #[cfg(feature = "orb-gossip")]
++            if self.link.is_some() {
++                return "gossipsub";
++            }
++            "ssz"
++        }
++
++        pub(super) async fn send_wait_ack(&mut self, vote: &SingleAttestationIzar) {
++            let ack = timeout(MAX_WAIT, async {
++                #[cfg(feature = "orb-gossip")]
++                if let Some(gossip) = self.link.as_mut() {
++                    return gossip.send_wait_ack(&mut self.control, vote).await;
++                }
++                self.control.write_all(&vote.as_ssz_bytes()).await.unwrap();
++                self.control.read_u8().await.unwrap()
++            })
++            .await
++            .expect("missing vote ACK");
++            assert_eq!(ack, 1);
++        }
++
++        pub(super) async fn receive(&mut self, len: usize) -> SingleAttestationIzar {
++            timeout(MAX_WAIT, async {
++                #[cfg(feature = "orb-gossip")]
++                if let Some(gossip) = self.link.as_mut() {
++                    return gossip.receive().await;
++                }
++                let mut bytes = vec![0; len];
++                self.control.read_exact(&mut bytes).await.unwrap();
++                SingleAttestationIzar::from_ssz_bytes(&bytes).unwrap()
++            })
++            .await
++            .expect("missing vote")
++        }
++
++        pub(super) async fn accept(&mut self) {
++            #[cfg(feature = "orb-gossip")]
++            if let Some(gossip) = self.link.as_mut() {
++                gossip.accept();
++            }
++            self.control.write_u8(1).await.unwrap();
++        }
++    }
++}
++// Local two-process Lighthouse Izar functional check. Never use a live validator.
++// Genesis, committee assignments, signing domain, gossip verification, pool, fork
++// choice and imports use Lighthouse code. Two MinimalEthSpec chains run with
++// independent mock execution layers. Vote transport is selected explicitly.
++#[tokio::test]
++#[ignore = "isolated two-process Izar + mock EL; see net/README.md"]
++async fn orb_pair() {
++    use crate::attestation_verification::Error as GossipError;
++    use ssz::Encode as _;
++    use std::io::{Read as _, Write as _};
++    use std::net::{Ipv4Addr, TcpListener, TcpStream};
++    use std::time::{Duration, Instant};
++    use types::{AttestationData, Checkpoint, SingleAttestationIzar};
++    const SIG: usize = xmss::XMSS_SIGNATURE_BYTES_LEN;
++    const VOTE_LEN: usize = 16 + 128 + SIG;
++    const LEAF: xmss::LeafIndex = 17; // 0..5 are reserved for two blocks, envelopes and PTC
++    let timeout = Duration::from_secs(150);
++    let (h, keys) = orb_genesis();
++    let chain = &h.chain;
++    let head = chain.canonical_head.cached_head();
++    let slot = Slot::new(1);
++    let root = head.head_block_root();
++    let state = &head.snapshot.beacon_state;
++    let committees = state.get_beacon_committees_at_slot(slot).unwrap();
++    let mut duties = Vec::new();
++    for c in committees {
++        for &i in c.committee {
++            duties.push((c.index, i));
++        }
++    }
++    assert!(!duties.is_empty());
++    let data = AttestationData {
++        slot,
++        beacon_block_root: root,
++        target: Checkpoint {
++            root,
++            epoch: E::genesis_epoch(),
++        },
++        ..Default::default()
++    };
++    let domain = chain.spec.get_domain(
++        data.target.epoch,
++        Domain::BeaconAttester,
++        &state.fork(),
++        state.genesis_validators_root(),
++    );
++    let child_port = std::env::var("ORB_TEST_RECEIVE_PORT").ok();
++    let make_socket = |s: TcpStream| {
++        s.set_read_timeout(Some(timeout)).unwrap();
++        s.set_write_timeout(Some(timeout)).unwrap();
++        s.set_nodelay(true).unwrap();
++        s
++    };
++    if let Some(port) = child_port {
++        let port = port.parse::<u16>().unwrap();
++        let mut s = make_socket(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap());
++        s.write_all(root.as_slice()).unwrap();
++        let mut wire =
++            orb_wire::Wire::open(s, true, &chain.spec, slot, state.genesis_validators_root()).await;
++        let mut orb_signer = OrbVc::new(state.genesis_validators_root(),root,&duties);
++        for &(committee_index, i) in &duties {
++            let start = Instant::now();
++            let sig = orb_signer.sign(i);
++            assert!(types::xmss_verify(&keys[i].public_key(), data.signing_root(domain), &sig));
++            let sign_ns = start.elapsed().as_nanos();
++            assert_ne!(sig, XmssSignature::empty());
++            assert_eq!(sig.leaf_index(), LEAF);
++            let vote = SingleAttestationIzar {
++                committee_index,
++                attester_index: i as u64,
++                data: data.clone(),
++                signature: sig,
++            };
++            assert_eq!(vote.ssz_bytes_len(), VOTE_LEN);
++            wire.send_wait_ack(&vote).await;
++            let total_ns = start.elapsed().as_nanos();
++            println!(
++                "ORB_TX sig={SIG} attester={i} leaf={LEAF} ssz_bytes={VOTE_LEN} vc_ipc_local_check_ns={sign_ns} sign_to_ack_ns={total_ns} vote_root={:#x}",
++                vote.tree_hash_root()
++            );
++        }
++        return;
++    }
++
++    // The launcher invokes a CPU receiver; optionally use the other test binary
++    // for signing so the stock CPU and B3 can interoperate on the actual wire.
++    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
++    listener.set_nonblocking(true).unwrap();
++    let sender_bin = std::env::var_os("ORB_SENDER_BIN")
++        .map(std::path::PathBuf::from)
++        .unwrap_or_else(|| std::env::current_exe().unwrap());
++    let mut tx = std::process::Command::new(sender_bin)
++        .args(["orb_pair", "--ignored", "--nocapture", "--test-threads=1"])
++        .env(
++            "ORB_TEST_RECEIVE_PORT",
++            listener.local_addr().unwrap().port().to_string(),
++        )
++        .env_remove("ORB_SENDER_BIN")
++        .spawn()
++        .unwrap();
++    let started = Instant::now();
++    let mut s = loop {
++        match listener.accept() {
++            Ok((stream, peer)) => {
++                assert!(peer.ip().is_loopback());
++                stream.set_nonblocking(false).unwrap();
++                break make_socket(stream);
++            }
++            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
++                if let Some(status) = tx.try_wait().unwrap() {
++                    panic!("sender exited before connection {status}");
++                }
++                if started.elapsed() >= timeout {
++                    let _ = tx.kill();
++                    let _ = tx.wait();
++                    panic!("sender startup timed out");
++                }
++                std::thread::sleep(Duration::from_millis(10));
++            }
++            Err(e) => panic!("listen error {e:?}"),
++        }
++    };
++    let mut tx_root = [0u8; 32];
++    s.read_exact(&mut tx_root).unwrap();
++    assert_eq!(tx_root.as_slice(), root.as_slice());
++    let mut wire =
++        orb_wire::Wire::open(s, false, &chain.spec, slot, state.genesis_validators_root()).await;
++    let transport = wire.transport();
++    println!(
++        "ORB_GENESIS mock_el=true transport={transport} validators={} core={} orbit={} head={root:#x} duties={}",
++        keys.len(),
++        chain.spec.core_size,
++        chain.spec.orbit_size,
++        duties.len()
++    );
++    let rx_gpu = std::env::var("ORB_RX_BACKEND").unwrap_or_else(|_|"cpu".into()) == "gpu";
++    xmss::orb_begin_rx(rx_gpu);
++    let mut valid_votes = Vec::new();
++    for &(committee, i) in &duties {
++        let vote = wire.receive(VOTE_LEN).await;
++        assert_eq!(vote.ssz_bytes_len(), VOTE_LEN);
++        assert_eq!(vote.attester_index, i as u64);
++        assert_eq!(vote.committee_index, committee);
++        assert_eq!(vote.signature.leaf_index(), LEAF);
++        assert_eq!(vote.data, data);
++        assert_ne!(vote.signature, XmssSignature::empty());
++        let begin = Instant::now();
++        let verified = chain
++            .verify_single_attestation_izar_for_gossip(&vote, Some(types::SubnetId::from(0)))
++            .unwrap();
++        let verify_ns = begin.elapsed().as_nanos();
++        chain.apply_attestation_to_fork_choice(&verified).unwrap();
++        chain.add_to_single_attestation_pool(&verified);
++        let accept_ns = begin.elapsed().as_nanos();
++        let rx_gpu_ns = xmss::orb_rx_gpu_ns();
++        assert_eq!(rx_gpu_ns>0,rx_gpu);
++        wire.accept().await;
++        assert!(matches!(
++            chain.verify_single_attestation_izar_for_gossip(&vote, Some(types::SubnetId::from(0))),
++            Err(GossipError::PriorAttestationKnown { .. })
++        ));
++        println!(
++            "ORB_RX sig={SIG} attester={i} verify_ns={verify_ns} verify_to_pool_ns={accept_ns} duplicate_rejected=true vote_root={:#x} rx_gpu_ns={rx_gpu_ns}",
++            vote.tree_hash_root()
++        );
++        assert!(!valid_votes.contains(&vote.signature));
++        valid_votes.push(vote.signature);
++    }
++    xmss::orb_end_rx();
++    assert!(tx.wait().unwrap().success());
++    assert_eq!(
++        chain.single_attestation_pool.read().num_signatures(),
++        valid_votes.len()
++    );
++    let mut remaining = valid_votes.clone();
++    let mut included = 0usize;
++    for n in 1..=2 {
++        let slot = Slot::new(n);
++        let imported = make_and_import(&h, &keys, slot).await;
++        let current = chain.head_beacon_block();
++        let SignedBeaconBlock::Izar(block) = current.as_ref() else {
++            panic!("expected Izar")
++        };
++        for att in block.message.body.attestations.iter() {
++            for sig in att.signature.iter() {
++                let index = remaining
++                    .iter()
++                    .position(|v| v == sig)
++                    .expect("duplicate or unknown attestation signature in block");
++                remaining.swap_remove(index);
++                included += 1;
++            }
++        }
++        if n == 1 {
++            assert_eq!(included, 0);
++        }
++        println!("ORB_BLOCK slot={n} root={imported:#x} signatures_included_total={included}");
++    }
++    assert!(remaining.is_empty(), "missing attestation in slot 2");
++    assert_eq!(included, valid_votes.len());
++    println!(
++        "ORB_RESULT sig={SIG} received={} imported=2 included={included} mock_el=true",
++        valid_votes.len()
++    );
++}
++
++// ORB_WIRE_BN
++// Keep the validator store in a dedicated process with its own SQLite file.
++struct OrbVc {
++    child: std::process::Child,
++    reader: std::io::BufReader<std::process::ChildStdout>,
++}
++impl OrbVc {
++    fn line(&mut self, prefix: &str) -> String {
++        use std::io::BufRead;
++        let mut line = String::new();
++        loop {
++            line.clear();
++            assert!(self.reader.read_line(&mut line).unwrap() > 0, "VC terminated before {prefix}");
++            if line.starts_with(prefix) { return line; }
++        }
++    }
++    fn new(genesis: Hash256, root: Hash256, duties: &[(u64,usize)]) -> Self {
++        let index_list = duties.iter().map(|(c,i)|format!("{c}/{i}")).collect::<Vec<_>>().join(",");
++        let mut child=std::process::Command::new(std::env::var_os("ORB_VC_BIN").unwrap())
++            .args(["izar_tests::orb_live_vc", "--exact", "--ignored", "--nocapture","--test-threads=1"])
++            .env("ORB_GENESIS_ROOT", format!("{genesis:#x}"))
++            .env("ORB_BLOCK_ROOT",format!("{root:#x}"))
++            .env("ORB_DUTIES",index_list)
++            .env("ORB_BENCH_CSV","wire-audit-only")
++            .env("ORB_BACKEND",std::env::var("ORB_VC_BACKEND").unwrap())
++            .stdin(std::process::Stdio::piped())
++            .stdout(std::process::Stdio::piped())
++            .spawn().unwrap();
++        let reader=std::io::BufReader::new(child.stdout.take().unwrap());
++        let mut vc=Self{child,reader};
++        assert_eq!(vc.line("ORB_READY ").trim(),format!("ORB_READY {}",duties.len()));
++        vc
++    }
++    fn sign(&mut self, index:usize)->XmssSignature {
++        use std::io::Write as _;
++        writeln!(self.child.stdin.as_mut().unwrap(),"VOTE {index}").unwrap();
++        let line=self.line("ORB_RESPONSE ");
++        let fields: Vec<_>=line.split_whitespace().collect();
++        assert_eq!(fields[1],index.to_string());
++        let raw=fields[2].as_bytes().chunks_exact(2).map(|s| u8::from_str_radix(std::str::from_utf8(s).unwrap(),16).unwrap()).collect::<Vec<_>>();
++        println!("ORB_VC index={index} vc_ns={} sign_ns={} db_ns={} gpu_ns={} submits={} bundled={}",fields[3],fields[4],fields[5],fields[6],fields[7],fields[8]);
++        XmssSignature::from_bytes(&raw).unwrap()
++    }
++}
++impl Drop for OrbVc {
++    fn drop(&mut self) {
++        drop(self.child.stdin.take());
++        let status=self.child.wait().unwrap();
++        if !std::thread::panicking() { assert!(status.success(),"validator subprocess error"); }
++    }
++}
++
++// ORB_SCALE_MAINNET
++// SSZ layout adapted from Lighthouse consensus/types/src/test_utils/izar.rs at fbd087d.
++fn mainnet_izar_bytes() -> Vec<u8> {
++    use typenum::Unsigned;
++    type E = types::MainnetEthSpec;
++    let mut bytes = Vec::new();
++    let mut offsets = vec![];
++    let mut fixed = |size| {
++        if size == 0 {
++            offsets.push(bytes.len());
++        }
++        bytes.resize(bytes.len() + if size == 0 { 4 } else { size }, 0u8);
++    };
++    let roots_len = E::slots_per_historical_root() * 32;
++    for size in [
++        // Versioning and history
++        8,
++        32,
++        8,
++        16,
++        112,
++        roots_len,
++        roots_len,
++        0,
++        // Validators, balances, randomness, slashings
++        0,
++        0,
++        E::epochs_per_historical_vector() * 32,
++        <E as EthSpec>::EpochsPerSlashingsVector::to_usize() * 8,
++        // Participation, finality and inactivity
++        0,
++        0,
++        1,
++        40,
++        40,
++        40,
++        0,
++        // Execution hash, withdrawals and historical summaries
++        32,
++        8,
++        8,
++        0,
++        // Churn, pending operations and lookahead
++        8,
++        8,
++        8,
++        8,
++        8,
++        0,
++        0,
++        0,
++        E::proposer_lookahead_slots() * 8,
++        // Builders, availability, pending payments, withdrawals and bid
++        0,
++        8,
++        E::slots_per_historical_root().div_ceil(8),
++        52 * E::builder_pending_payments_limit(),
++        0,
++        0,
++        0,
++        // PTC window, attesting sets and core entry balance
++        E::ptc_window_length() * E::ptc_size_izar() * 8,
++        0,
++        8,
++    ] {
++        fixed(size);
++    }
++    let fixed_len = bytes.len();
++    bytes
++        .get_mut(fixed_len - 8..)
++        .expect("core entry balance in the SSZ fixture")
++        .copy_from_slice(&7u64.to_le_bytes());
++    // The bid has one dynamic field, the empty blob commitment list.
++    let mut bid = [0u8; 224];
++    bid[188..192].copy_from_slice(&224u32.to_le_bytes());
++    for (i, offset) in offsets.iter().enumerate() {
++        let start = bytes.len() as u32;
++        bytes
++            .get_mut(*offset..*offset + 4)
++            .expect("fixed-width offset in the SSZ fixture")
++            .copy_from_slice(&start.to_le_bytes());
++        if i == offsets.len() - 3 {
++            bytes.extend_from_slice(&bid);
++        }
++    }
++    // Three 24-byte sets, following the vector's three offsets.
++    for offset in [12u32, 36, 60] {
++        bytes.extend_from_slice(&offset.to_le_bytes());
++    }
++    for epoch in 0..3u64 {
++        bytes.extend_from_slice(&epoch.to_le_bytes());
++        bytes.extend_from_slice(&24u32.to_le_bytes());
++        bytes.extend_from_slice(&24u32.to_le_bytes());
++        bytes.extend_from_slice(&0u64.to_le_bytes());
++    }
++
++    bytes
++}
++
++#[cfg(test)]
++#[test]
++#[ignore = "isolated 16,000-validator MainnetEthSpec Izar state, no external network"]
++fn orb_scale() {
++    use std::collections::{BTreeMap, BTreeSet};
++    use types::{MainnetEthSpec as Main, VrfRoot, XmssPublicKey};
++    const COUNT: usize = 16_000;
++    const ETH: u64 = 1_000_000_000;
++    let mut spec = ForkName::Izar.make_genesis_spec(Main::default_spec());
++    spec.core_size = 7168;
++    spec.orbit_size = 1024;
++    spec.min_genesis_active_validator_count = COUNT as u64;
++    let slot = Slot::new(1);
++    let epoch = Main::genesis_epoch();
++    assert_eq!(Main::slots_per_epoch(), 32);
++    let make_state = |keys: &BTreeMap<usize, XmssPublicKey>| {
++        let mut state = BeaconState::<Main>::from_ssz_bytes(&mainnet_izar_bytes(), &spec).unwrap();
++        *state.core_entry_balance_mut().unwrap() = 0;
++        *state.fork_mut() = spec.fork_at_epoch(epoch);
++        *state.genesis_time_mut() = spec.min_genesis_time;
++        let mut stake = 0u64;
++        for index in 0..COUNT {
++            let balance = match index {
++                0..3000 => 8192,
++                3000..6000 => 2048,
++                // Fixed repeatable coverage of the declared 32..=100 ETH interval.
++                _ => 32 + (index as u64 - 6000) % 69,
++            };
++            let mut placeholder = [0u8; xmss::XMSS_PUBLIC_KEY_BYTES_LEN];
++            placeholder[..8].copy_from_slice(&(index as u64 + 1).to_le_bytes());
++            let public = keys
++                .get(&index)
++                .cloned()
++                .unwrap_or_else(|| XmssPublicKey::from(placeholder));
++            let mut credentials = Hash256::ZERO;
++            credentials[0] = 2;
++            credentials[24..].copy_from_slice(&(index as u64 + 1).to_be_bytes());
++            let id = state
++                .add_izar_validator_to_registry(
++                    &public,
++                    VrfRoot::ZERO,
++                    credentials,
++                    balance * ETH,
++                    &spec,
++                )
++                .unwrap();
++            assert_eq!(id, index);
++            let validator = state.get_validator_mut(index).unwrap();
++            validator.activation_epoch = epoch;
++            validator.activation_eligibility_epoch = epoch;
++            assert_eq!(validator.effective_balance, balance * ETH);
++            stake += balance;
++        }
++        *state.genesis_validators_root_mut() = state.update_validators_tree_hash_cache().unwrap();
++        initialize_attesting_sets(&mut state, &spec).unwrap();
++        state
++            .build_committee_cache(RelativeEpoch::Current, &spec)
++            .unwrap();
++        let set = state.get_attesting_set(epoch).unwrap();
++        assert_eq!(set.core().len(), 7168);
++        assert_eq!(set.orbit().len(), 1024);
++        assert_eq!(set.orbit_candidate_count, 8832);
++        assert!((0u64..6000).all(|i| set.is_core(i)));
++        let committees = state.get_beacon_committees_at_slot(slot).unwrap();
++        let mut seen = BTreeSet::new();
++        let mut duties = Vec::new();
++        for committee in &committees {
++            for &index in committee.committee {
++                assert!(seen.insert(index));
++                let core = set.is_core(index as u64);
++                assert_ne!(core, set.is_orbit(index as u64));
++                duties.push((index, committee.index, core));
++            }
++        }
++        assert_eq!(duties.len(), 256);
++        let count = committees.len();
++        (state, duties, count, stake)
++    };
++    let (_, preview, _, _) = make_state(&BTreeMap::new());
++    let mut actual = BTreeMap::new();
++    for &(index, _, _) in &preview {
++        let mut seed = [0xD1u8; 32];
++        seed[..8].copy_from_slice(&(index as u64).to_le_bytes());
++        let key = xmss::XmssSecretKey::from_seed_pruned(&seed, 0..=1023).unwrap();
++        assert!(actual.insert(index, key.public_key()).is_none());
++    }
++    // Rebuild from scratch with the final registry, including the public-key cache.
++    let (mut state, duties, committees, stake) = make_state(&actual);
++    assert_eq!(preview, duties);
++    let genesis = state.genesis_validators_root();
++    let mock_hash = execution_layer::test_utils::generate_genesis_block(Default::default(), 0)
++        .unwrap()
++        .block_hash;
++    *state.latest_block_hash_mut().unwrap() = mock_hash;
++    let bid = state.latest_execution_payload_bid_mut().unwrap();
++    bid.parent_block_hash = mock_hash;
++    bid.execution_requests_root =
++        "0x0b80410cfa53bcf5287d3c0fe0a5aed81982300c242b365a7bb2ee5af2a5c661"
++            .parse()
++            .unwrap();
++    let mut block = state_processing::genesis::genesis_block(&state, &spec).unwrap();
++    state.latest_block_header_mut().body_root = block.body_root();
++    *block.state_root_mut() = state.update_tree_hash_cache().unwrap();
++    let root = block.tree_hash_root();
++    let core_count = duties.iter().filter(|d| d.2).count();
++    println!(
++        "\nORB_SCALE validators=16000 core=7168 orbit=1024 slot=1 committees={committees} duties=256 genesis={genesis:#x} root={root:#x} stake_eth={stake} assigned_core={core_count} assigned_orbit={} actual_keys=256",
++        256 - core_count
++    );
++    for (index, committee, core) in duties {
++        let key = state.get_validator(index).unwrap().xmss_pubkey();
++        assert_eq!(&key, actual.get(&index).unwrap());
++        println!(
++            "ORB_DUTY index={index} committee={committee} core={core} pk=0x{}",
++            hex::encode(key.as_bytes())
++        );
++    }
++}
+diff --git a/beacon_node/beacon_chain/src/validator_pubkey_cache.rs b/beacon_node/beacon_chain/src/validator_pubkey_cache.rs
+index 0a20b32..4bd0f3b 100644
+--- a/beacon_node/beacon_chain/src/validator_pubkey_cache.rs
++++ b/beacon_node/beacon_chain/src/validator_pubkey_cache.rs
+@@ -1178,7 +1178,7 @@ mod test {
+         let keypair = types::test_utils::generate_deterministic_keypair(0);
+         let bls_name = PublicKeyBytes::from(&keypair.pk);
+         let xmss_names = [1u8, 2]
+-            .map(|byte| types::xmss_deposit_pubkey(&types::XmssPublicKey::from([byte; 40])));
++            .map(|byte| types::xmss_deposit_pubkey(&types::XmssPublicKey::from([byte; 32])));
+         assert!(xmss_names.iter().all(|name| name.decompress().is_err()));
+ 
+         let store = get_store();
+diff --git a/beacon_node/http_api/src/izar_duties_tests.rs b/beacon_node/http_api/src/izar_duties_tests.rs
+index a679c3a..b56f858 100644
+--- a/beacon_node/http_api/src/izar_duties_tests.rs
++++ b/beacon_node/http_api/src/izar_duties_tests.rs
+@@ -17,7 +17,7 @@ async fn izar_duties_match_registry_and_assignments() {
+     for seed in 1..=48 {
+         let index = state
+             .add_izar_validator_to_registry(
+-                &XmssPublicKey::from([seed; 40]),
++                &XmssPublicKey::from([seed; 32]),
+                 VrfRoot::ZERO,
+                 Hash256::ZERO,
+                 32_000_000_000,
+diff --git a/beacon_node/store/src/hdiff.rs b/beacon_node/store/src/hdiff.rs
+index f7b60a6..34fb00a 100644
+--- a/beacon_node/store/src/hdiff.rs
++++ b/beacon_node/store/src/hdiff.rs
+@@ -902,7 +902,7 @@ mod tests {
+             &spec,
+         )
+         .unwrap();
+-        let key = xmss_deposit_pubkey(&XmssPublicKey::from([1; 40]));
++        let key = xmss_deposit_pubkey(&XmssPublicKey::from([1; 32]));
+         let mut validator = Validator {
+             version: 2,
+             pubkey: key,
+@@ -917,7 +917,7 @@ mod tests {
+         validator.max_effective_balance = 96_000_000_000;
+         validator.execution_address = Address::ZERO;
+         let second = Validator {
+-            pubkey: xmss_deposit_pubkey(&XmssPublicKey::from([5; 40])),
++            pubkey: xmss_deposit_pubkey(&XmssPublicKey::from([5; 32])),
+             ..validator.clone()
+         };
+         state
+diff --git a/consensus/state_processing/src/per_block_processing/izar.rs b/consensus/state_processing/src/per_block_processing/izar.rs
+index 43d6194..43fc832 100644
+--- a/consensus/state_processing/src/per_block_processing/izar.rs
++++ b/consensus/state_processing/src/per_block_processing/izar.rs
+@@ -681,7 +681,7 @@ mod tests {
+         ] {
+             let mut credentials = Hash256::repeat_byte(1);
+             credentials[1..3].copy_from_slice(&increments.to_le_bytes());
+-            let mut key = [0; 40];
++            let mut key = [0; 32];
+             key[..2].copy_from_slice(&increments.to_le_bytes());
+             let index = state
+                 .add_izar_validator_to_registry(
+@@ -712,7 +712,7 @@ mod tests {
+             credentials[12..].fill(i);
+             let index = state
+                 .add_izar_validator_to_registry(
+-                    &XmssPublicKey::from([i; 40]),
++                    &XmssPublicKey::from([i; 32]),
+                     VrfRoot::ZERO,
+                     credentials,
+                     32 * ETH,
+diff --git a/consensus/state_processing/src/per_epoch_processing/izar.rs b/consensus/state_processing/src/per_epoch_processing/izar.rs
+index 60d0fb5..46dc1f1 100644
+--- a/consensus/state_processing/src/per_epoch_processing/izar.rs
++++ b/consensus/state_processing/src/per_epoch_processing/izar.rs
+@@ -350,7 +350,7 @@ mod tests {
+         use types::{Address, Slot, XmssPublicKey};
+         let (mut state, spec) = fixture(std::iter::empty());
+         let mut deposit = PendingDeposit {
+-            pubkey: xmss_deposit_pubkey(&XmssPublicKey::from([3; 40])),
++            pubkey: xmss_deposit_pubkey(&XmssPublicKey::from([3; 32])),
+             withdrawal_credentials: Hash256::ZERO,
+             signature: bls::SignatureBytes::deserialize(&[9; 96]).unwrap(),
+             amount: 40 * ETH,
+diff --git a/consensus/types/src/builder/builder.rs b/consensus/types/src/builder/builder.rs
+index bba59e3..3ca2918 100644
+--- a/consensus/types/src/builder/builder.rs
++++ b/consensus/types/src/builder/builder.rs
+@@ -37,7 +37,7 @@ pub struct Builder {
+ }
+ 
+ impl Builder {
+-    /// The XMSS public key of the builder from Izar on: the 40 bytes of `pubkey` after
++    /// The XMSS public key of the builder from Izar on: the 32 bytes of `pubkey` after
+     /// `XMSS_DEPOSIT_PREFIX`.
+     pub fn xmss_pubkey(&self) -> XmssPublicKey {
+         pubkey_xmss_bytes(&self.pubkey)
+@@ -70,7 +70,7 @@ impl Builder {
+     }
+ }
+ 
+-/// The SSZ encoding, tree hash and JSON of the Izar `Builder` container, which has the 40-byte
++/// The SSZ encoding, tree hash and JSON of the Izar `Builder` container, which has the 32-byte
+ /// XMSS public key in place of the BLS one.
+ #[derive(Serialize, Deserialize, Encode, Decode, TreeHash)]
+ #[serde(rename = "Builder", deny_unknown_fields)]
+@@ -88,7 +88,7 @@ struct BuilderIzarContainer {
+ /// A builder as the Izar state stores it (the spec's `Builder` at Izar): [`Builder`] with the SSZ
+ /// encoding, tree hash and JSON of the Izar container.
+ ///
+-/// The encodings take the XMSS key from the last 40 bytes of `pubkey`, and decoding puts
++/// The encodings take the XMSS key from the last 32 bytes of `pubkey`, and decoding puts
+ /// `XMSS_DEPOSIT_PREFIX` back in front of it. A builder whose `pubkey` does not start with the
+ /// prefix therefore does not survive a round trip: the builders of an Izar state are named by XMSS
+ /// keys only.
+@@ -251,7 +251,7 @@ mod tests {
+ 
+     fn izar_builder() -> Builder {
+         Builder {
+-            pubkey: xmss_deposit_pubkey(&XmssPublicKey::from([0x11; 40])),
++            pubkey: xmss_deposit_pubkey(&XmssPublicKey::from([0x11; 32])),
+             version: 2,
+             execution_address: Address::repeat_byte(0x33),
+             balance: 5,
+@@ -263,10 +263,10 @@ mod tests {
+     #[test]
+     fn izar_encodings_are_those_of_the_spec_container() {
+         assert_eq!(<Builder as Encode>::ssz_fixed_len(), 93);
+-        assert_eq!(<BuilderIzar as Encode>::ssz_fixed_len(), 85);
++        assert_eq!(<BuilderIzar as Encode>::ssz_fixed_len(), 77);
+ 
+         let builder = BuilderIzar::from(izar_builder());
+-        let mut expected = vec![0x11; 40];
++        let mut expected = vec![0x11; 32];
+         expected.push(2);
+         expected.extend_from_slice(&[0x33; 20]);
+         for value in [5_u64, 6, 7] {
+@@ -274,11 +274,11 @@ mod tests {
+         }
+         assert_eq!(builder.as_ssz_bytes(), expected);
+         assert_eq!(BuilderIzar::from_ssz_bytes(&expected).unwrap(), builder);
+-        assert_eq!(builder.xmss_pubkey(), XmssPublicKey::from([0x11; 40]));
++        assert_eq!(builder.xmss_pubkey(), XmssPublicKey::from([0x11; 32]));
+         assert_ne!(builder.tree_hash_root(), builder.0.tree_hash_root());
+ 
+         let json = serde_json::to_value(&builder).unwrap();
+-        assert_eq!(json["pubkey"], format!("0x{}", "11".repeat(40)));
++        assert_eq!(json["pubkey"], format!("0x{}", "11".repeat(32)));
+         assert_eq!(
+             serde_json::from_value::<BuilderIzar>(json).unwrap(),
+             builder
+@@ -287,7 +287,7 @@ mod tests {
+         let json = serde_json::to_value(izar_builder()).unwrap();
+         assert_eq!(
+             json["pubkey"],
+-            format!("0x{}{}", "00".repeat(8), "11".repeat(40))
++            format!("0x{}{}", "00".repeat(16), "11".repeat(32))
+         );
+     }
+ }
+diff --git a/consensus/types/src/core/consts.rs b/consensus/types/src/core/consts.rs
+index c88244f..f23900b 100644
+--- a/consensus/types/src/core/consts.rs
++++ b/consensus/types/src/core/consts.rs
+@@ -49,7 +49,7 @@ pub mod pq {
+     pub const PARTICIPATION_FLAG_WEIGHTS: [u64; super::altair::NUM_FLAG_INDICES] =
+         [15, super::altair::TIMELY_TARGET_WEIGHT, 15];
+ 
+-    pub const XMSS_DEPOSIT_PREFIX: [u8; 8] = [0; 8];
++    pub const XMSS_DEPOSIT_PREFIX: [u8; 16] = [0; 16];
+     pub const XMSS_SIGNATURE_SIZE: usize = xmss::XMSS_SIGNATURE_BYTES_LEN;
+     pub const XMSS_KEY_LEAVES: u64 = 1 << 32;
+     pub const VRF_TREE_DEPTH: usize = 32;
+diff --git a/consensus/types/src/pq/keys.rs b/consensus/types/src/pq/keys.rs
+index a9a69f5..39a1b2a 100644
+--- a/consensus/types/src/pq/keys.rs
++++ b/consensus/types/src/pq/keys.rs
+@@ -16,7 +16,7 @@ pub fn xmss_deposit_pubkey(xmss_pubkey: &XmssPublicKey) -> PublicKeyBytes {
+     PublicKeyBytes::deserialize(&bytes).unwrap_or_else(|_| PublicKeyBytes::empty())
+ }
+ 
+-/// The last 40 bytes of `pubkey`: the XMSS public key that it names if it starts with
++/// The last 32 bytes of `pubkey`: the XMSS public key that it names if it starts with
+ /// `XMSS_DEPOSIT_PREFIX`.
+ pub fn pubkey_xmss_bytes(pubkey: &PublicKeyBytes) -> XmssPublicKey {
+     let bytes = pubkey.serialize();
+@@ -39,7 +39,7 @@ pub fn deposit_xmss_pubkey(pubkey: &PublicKeyBytes) -> Option<XmssPublicKey> {
+ }
+ 
+ /// Deposit keys of legacy BLS records commit to both the public key and credentials.
+-/// An XMSS deposit already contains the key, following its eight-byte prefix.
++/// An XMSS deposit already contains the key, following its 16-byte prefix.
+ pub fn compute_deposit_pubkey(
+     pubkey: &PublicKeyBytes,
+     credentials: &crate::Hash256,
+@@ -51,7 +51,7 @@ pub fn compute_deposit_pubkey(
+     preimage[..48].copy_from_slice(&pubkey.serialize());
+     preimage[48..80].copy_from_slice(credentials.as_slice());
+     preimage[80] = LEGACY_DEPOSIT_PUBKEY_DOMAIN;
+-    XmssPublicKey::from(padded_digest(&preimage))
++    XmssPublicKey::from(padded_digest::<XMSS_PUBLIC_KEY_BYTES_LEN>(&preimage))
+ }
+ 
+ /// A pending legacy deposit uses a derived VRF root. A new deposit supplies
+@@ -64,7 +64,7 @@ pub fn compute_deposit_vrf_root(
+         let mut preimage = [0; 49];
+         preimage[..48].copy_from_slice(&pubkey.serialize());
+         preimage[48] = LEGACY_VRF_ROOT_DOMAIN;
+-        super::VrfRoot::from(padded_digest(&preimage))
++        super::VrfRoot::from(padded_digest::<40>(&preimage))
+     } else {
+         super::VrfRoot::from_slice(&signature.serialize()[..40])
+     }
+@@ -73,8 +73,8 @@ pub fn compute_deposit_vrf_root(
+ const LEGACY_VRF_ROOT_DOMAIN: u8 = 1;
+ const LEGACY_DEPOSIT_PUBKEY_DOMAIN: u8 = 2;
+ 
+-fn padded_digest(preimage: &[u8]) -> [u8; 40] {
+-    let mut bytes = [0; 40];
++fn padded_digest<const LEN: usize>(preimage: &[u8]) -> [u8; LEN] {
++    let mut bytes = [0; LEN];
+     bytes[..32].copy_from_slice(alloy_primitives::keccak256(preimage).as_slice());
+     bytes
+ }
+diff --git a/consensus/types/src/pq/signatures.rs b/consensus/types/src/pq/signatures.rs
+index 0248f1d..968d864 100644
+--- a/consensus/types/src/pq/signatures.rs
++++ b/consensus/types/src/pq/signatures.rs
+@@ -100,7 +100,7 @@ mod tests {
+         let mut message = [0; XMSS_MESSAGE_BYTES_LEN];
+         message[..32].copy_from_slice(signing_root.as_slice());
+         assert_eq!(xmss_message(signing_root), message);
+-        assert_eq!(message[32..], [0; 8]);
++        assert_eq!(message[32..], [0; XMSS_MESSAGE_BYTES_LEN - 32]);
+ 
+         // Any leaf of the key is accepted, the first one included.
+         for leaf_index in 0..=3 {
+diff --git a/consensus/types/src/validator/validator.rs b/consensus/types/src/validator/validator.rs
+index 7c33128..db80440 100644
+--- a/consensus/types/src/validator/validator.rs
++++ b/consensus/types/src/validator/validator.rs
+@@ -111,7 +111,7 @@ impl Validator {
+         validator
+     }
+ 
+-    /// The XMSS public key of the validator from Izar on: the 40 bytes of `pubkey` after
++    /// The XMSS public key of the validator from Izar on: the 32 bytes of `pubkey` after
+     /// `XMSS_DEPOSIT_PREFIX`.
+     pub fn xmss_pubkey(&self) -> XmssPublicKey {
+         pubkey_xmss_bytes(&self.pubkey)
+@@ -385,10 +385,10 @@ impl Default for Validator {
+ }
+ 
+ /// A validator as the Izar state stores it (the spec's `Validator` at Izar): [`Validator`] with the
+-/// SSZ encoding, tree hash and JSON of the Izar container, which has the 40-byte XMSS public key
++/// SSZ encoding, tree hash and JSON of the Izar container, which has the 32-byte XMSS public key
+ /// in place of the BLS one, followed by `vrf_root`.
+ ///
+-/// The encodings take the XMSS key from the last 40 bytes of `pubkey`, and decoding puts
++/// The encodings take the XMSS key from the last 32 bytes of `pubkey`, and decoding puts
+ /// `XMSS_DEPOSIT_PREFIX` back in front of it. A validator whose `pubkey` does not start with
+ /// the prefix therefore does not survive a round trip: the validators of an Izar state are named
+ /// by XMSS keys only.
+@@ -662,7 +662,7 @@ mod tests {
+ 
+     fn izar_validator() -> Validator {
+         Validator {
+-            pubkey: xmss_deposit_pubkey(&XmssPublicKey::from([0x11; 40])),
++            pubkey: xmss_deposit_pubkey(&XmssPublicKey::from([0x11; 32])),
+             vrf_root: VrfRoot::repeat_byte(0x22),
+             version: 2,
+             withdrawal_credentials: Hash256::ZERO,
+@@ -705,7 +705,7 @@ mod tests {
+         assert_eq!(
+             json,
+             serde_json::json!({
+-                "pubkey": format!("0x{}{}", "00".repeat(8), "11".repeat(40)),
++                "pubkey": format!("0x{}{}", "00".repeat(16), "11".repeat(32)),
+                 "withdrawal_credentials": format!("0x{}", "00".repeat(32)),
+                 "effective_balance": "32000000000",
+                 "slashed": true,
+@@ -724,11 +724,11 @@ mod tests {
+     #[test]
+     fn izar_ssz_is_that_of_the_spec_container() {
+         let validator = ValidatorIzar::from(izar_validator());
+-        assert_eq!(<ValidatorIzar as Encode>::ssz_fixed_len(), 150);
+-        assert_eq!(<ValidatorIzar as Decode>::ssz_fixed_len(), 150);
++        assert_eq!(<ValidatorIzar as Encode>::ssz_fixed_len(), 142);
++        assert_eq!(<ValidatorIzar as Decode>::ssz_fixed_len(), 142);
+ 
+         let mut expected = vec![2];
+-        expected.extend_from_slice(&[0x11; 40]);
++        expected.extend_from_slice(&[0x11; 32]);
+         expected.extend_from_slice(&[0x22; 40]);
+         expected.extend_from_slice(&[0x33; 20]);
+         expected.extend_from_slice(&51_000_000_000_u64.to_le_bytes());
+@@ -744,7 +744,7 @@ mod tests {
+         assert!(ValidatorIzar::from_ssz_bytes(&expected).is_err());
+ 
+         // The validator is named by `XMSS_DEPOSIT_PREFIX` followed by its XMSS key.
+-        assert_eq!(validator.xmss_pubkey(), XmssPublicKey::from([0x11; 40]));
++        assert_eq!(validator.xmss_pubkey(), XmssPublicKey::from([0x11; 32]));
+         assert_eq!(&validator.pubkey.serialize()[..8], &[0; 8]);
+     }
+ 
+@@ -761,7 +761,7 @@ mod tests {
+         let leaves = [
+             chunk(&[2]),
+             // A 40-byte vector is two chunks.
+-            hash32_concat(&[0x11; 32], &chunk(&[0x11; 8])),
++            [0x11; 32],
+             hash32_concat(&[0x22; 32], &chunk(&[0x22; 8])),
+             chunk(&[0x33; 20]),
+             chunk(&51_000_000_000_u64.to_le_bytes()),
+@@ -803,7 +803,7 @@ mod tests {
+         assert_eq!(
+             json,
+             serde_json::json!({
+-                "pubkey": format!("0x{}", "11".repeat(40)),
++                "pubkey": format!("0x{}", "11".repeat(32)),
+                 "vrf_root": format!("0x{}", "22".repeat(40)),
+                 "version": "2",
+                 "execution_address": format!("0x{}", "33".repeat(20)),
+diff --git a/crypto/eth2_keystore/src/pq.rs b/crypto/eth2_keystore/src/pq.rs
+index 2d586d3..daaf000 100644
+--- a/crypto/eth2_keystore/src/pq.rs
++++ b/crypto/eth2_keystore/src/pq.rs
+@@ -36,7 +36,7 @@ pub const PQ_KEYSTORE_SCHEME: &str = "leanxmss";
+ /// The length of the account seed and of each seed expanded from it.
+ pub const PQ_SEED_LEN: usize = 32;
+ /// The length of a leanXMSS public key.
+-pub const PQ_PUBKEY_LEN: usize = 40;
++pub const PQ_PUBKEY_LEN: usize = 32;
+ /// The length of the ERC-8519 decryption key.
+ pub const PQ_DKLEN: u32 = 64;
+ const PQ_IV_LEN: usize = 16;
+diff --git a/crypto/xmss/Cargo.toml b/crypto/xmss/Cargo.toml
+index ea21347..d9b09ed 100644
+--- a/crypto/xmss/Cargo.toml
++++ b/crypto/xmss/Cargo.toml
+@@ -4,6 +4,8 @@ version = "0.1.0"
+ edition = { workspace = true }
+ 
+ [features]
++default = ["orb-metal"]
++orb-metal = ["lean_xmss/metal-trial", "lean_xmss/metal-timings", "lean_xmss/metal-verify"]
+ arbitrary = ["dep:arbitrary"]
+ 
+ [dependencies]
+@@ -18,6 +20,7 @@ tree_hash = { workspace = true }
+ zeroize = { workspace = true }
+ 
+ [dev-dependencies]
++rayon = { workspace = true }
+ criterion = { workspace = true }
+ ethereum_hashing = { workspace = true }
+ serde_json = { workspace = true }
+diff --git a/crypto/xmss/src/lib.rs b/crypto/xmss/src/lib.rs
+index 7143593..0e3f389 100644
+--- a/crypto/xmss/src/lib.rs
++++ b/crypto/xmss/src/lib.rs
+@@ -4,8 +4,8 @@
+ //! the leaf before signing and never use it for another message, even after a restart.
+ //! This crate does not track used leaves.
+ //!
+-//! For SSZ and tree hashing, public keys and signatures are fixed byte vectors of 40
+-//! and 2264 bytes respectively. A signature carries its own big-endian leaf index.
++//! For SSZ and tree hashing, public keys and signatures are fixed byte vectors of 32
++//! and 1556 bytes respectively. A signature carries its own little-endian leaf index.
+ 
+ pub use lean_xmss::LeafIndex;
+ use lean_xmss::{LeanXmssExpandedSecretKey, LeanXmssPublicKey, LeanXmssSignature};
+@@ -18,7 +18,7 @@ use std::str::FromStr;
+ use tree_hash::{Hash256, PackedEncoding, TreeHash, TreeHashType};
+ use zeroize::Zeroizing;
+ 
+-/// Length of a serialized public key (public parameter followed by Merkle root).
++/// Length of a serialized public key (Merkle root followed by public parameter).
+ pub const XMSS_PUBLIC_KEY_BYTES_LEN: usize = lean_xmss::PUB_KEY_SIZE;
+ /// Length of a signature, including its leaf index.
+ pub const XMSS_SIGNATURE_BYTES_LEN: usize = lean_xmss::SIG_SIZE;
+@@ -157,14 +157,14 @@ macro_rules! impl_bytes_traits {
+     };
+ }
+ 
+-/// The 40-byte public key. Every byte string of this length decodes.
++/// The 32-byte public key. Every byte string of this length decodes.
+ #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Encode, Decode)]
+ #[ssz(struct_behaviour = "transparent")]
+ pub struct XmssPublicKey([u8; XMSS_PUBLIC_KEY_BYTES_LEN]);
+ 
+ impl_bytes_traits!(XmssPublicKey, XMSS_PUBLIC_KEY_BYTES_LEN);
+ 
+-/// The 2264-byte signature. Call [`verify`] after decoding to check its validity.
++/// The 1556-byte signature. Call [`verify`] after decoding to check its validity.
+ #[derive(Clone, PartialEq, Eq, Hash, Encode, Decode)]
+ #[ssz(struct_behaviour = "transparent")]
+ pub struct XmssSignature([u8; XMSS_SIGNATURE_BYTES_LEN]);
+@@ -246,7 +246,7 @@ impl XmssSecretKey {
+             });
+         }
+         // The upstream signer can panic if it exhausts all randomizer trials.
+-        std::panic::catch_unwind(|| lean_xmss::sign(&self.0, message, leaf_index))
++        std::panic::catch_unwind(|| orb_sign(&self.0, message, leaf_index))
+             .map(|signature| XmssSignature(signature.to_bytes()))
+             .map_err(|_| Error::SigningFailed)
+     }
+@@ -268,6 +268,13 @@ pub fn verify(
+     message: &[u8; XMSS_MESSAGE_BYTES_LEN],
+     signature: &XmssSignature,
+ ) -> bool {
++    if ORB_RX.get() {
++        return lean_xmss::metal_chains::verify_batch(&[(
++            LeanXmssPublicKey::from_bytes(public_key.as_bytes()),
++            *message,
++            LeanXmssSignature::from_bytes(signature.as_bytes()),
++        )]).expect("Metal verification error")[0];
++    }
+     lean_xmss::verify(
+         &LeanXmssPublicKey::from_bytes(public_key.as_bytes()),
+         message,
+@@ -277,3 +284,308 @@ pub fn verify(
+ 
+ #[cfg(test)]
+ mod tests;
++// Isolated Lighthouse experiment. The benchmark issues one signature at a time
++// and receives the result on a different thread from the signing worker.
++#[derive(Clone, Copy, Debug, Default)]
++pub struct OrbSample {
++    pub sign_ns: u64,
++    pub gpu_ns: u64,
++    pub hashes: u64,
++    pub submissions: u64,
++    pub bundled: bool,
++    pub leaf_count: usize,
++}
++
++static ORB_LAST_SAMPLE: std::sync::Mutex<Option<OrbSample>> = std::sync::Mutex::new(None);
++
++pub fn orb_take_sample() -> Option<OrbSample> {
++    ORB_LAST_SAMPLE.lock().expect("ORB sample lock").take()
++}
++
++fn orb_sign(
++    key: &LeanXmssExpandedSecretKey,
++    message: &[u8; XMSS_MESSAGE_BYTES_LEN],
++    leaf_index: LeafIndex,
++) -> LeanXmssSignature {
++    let gpu = match std::env::var("ORB_BACKEND").as_deref() {
++        Ok("cpu") => false,
++        Ok("gpu") => true,
++        Err(std::env::VarError::NotPresent) => false,
++        _ => panic!("ORB_BACKEND must be cpu or gpu"),
++    };
++    let audit = std::env::var_os("ORB_BENCH_CSV").is_some();
++    if audit {
++        let _ = orb_take_sample();
++    }
++    // The LeanVM controls are thread-local. A Tokio blocking task may use a
++    // different worker for every call, so configure both paths here.
++    #[cfg(feature = "orb-metal")]
++    {
++        use lean_xmss::{metal_trial, metal_wots};
++        let _ = metal_trial::take_sample();
++        let _ = metal_wots::take_sample();
++        metal_wots::use_cpu(!gpu);
++        metal_trial::configure(gpu.then_some(metal_trial::Config {
++            threads: 64,
++            groups: 64,
++            budget: metal_trial::Budget::Fixed(16),
++        }))
++        .expect("Metal search configuration failed");
++    }
++    #[cfg(not(feature = "orb-metal"))]
++    assert!(!gpu, "ORB_BACKEND=gpu requires the Metal build");
++
++    let start = std::time::Instant::now();
++    let signature = lean_xmss::sign(key, message, leaf_index);
++    let sign_ns = start.elapsed().as_nanos() as u64;
++    if audit {
++        let sample = OrbSample {
++            sign_ns,
++            ..OrbSample::default()
++        };
++        #[cfg(feature = "orb-metal")]
++        let sample = {
++            let trial = lean_xmss::metal_trial::take_sample();
++            let leaves = lean_xmss::metal_wots::take_sample();
++            if gpu {
++                let trial = trial.expect("missing Metal trial timing");
++                let leaves = leaves.expect("missing Metal WOTS timing");
++                assert!(trial.candidate.is_some() && trial.submissions > 0);
++                assert_eq!(leaves.calls, 1);
++                OrbSample {
++                    gpu_ns: trial.gpu_ns,
++                    hashes: trial.hashes,
++                    submissions: trial.submissions,
++                    bundled: leaves.bundled,
++                    leaf_count: leaves.count,
++                    ..sample
++                }
++            } else {
++                assert!(trial.is_none_or(|t| t.submissions == 0 && t.gpu_ns == 0));
++                assert!(leaves.is_none());
++                sample
++            }
++        };
++        *ORB_LAST_SAMPLE.lock().expect("ORB sample lock") = Some(sample);
++    }
++    signature
++}
++
++// ORB_WIRE_RX
++// Only the synchronous per-vote gossip verifier on this thread opts into B3's
++// existing Fused verification. Block import and the VC self-check stay on CPU.
++std::thread_local! {
++    static ORB_RX: std::cell::Cell<bool> = const {std::cell::Cell::new(false)};
++}
++
++pub fn orb_begin_rx(gpu: bool) {
++    use lean_xmss::metal_chains::{prepare_verify, Finish, Variant};
++    assert!(!ORB_RX.get());
++    if gpu {
++        prepare_verify(Variant::Sorted, 64, 1, Finish::Fused, 64).unwrap();
++        ORB_RX.set(true);
++    }
++}
++
++pub fn orb_rx_gpu_ns() -> u64 {
++    if !ORB_RX.get() { return 0; }
++    let sample = lean_xmss::metal_chains::take_sample().expect("no Metal work in gossip");
++    assert_eq!(sample.rows, 1);
++    assert!(sample.gpu_ns > 0);
++    sample.gpu_ns
++}
++
++pub fn orb_end_rx() {
++    ORB_RX.set(false);
++    lean_xmss::metal_chains::use_cpu();
++}
++
++
++// ORB_REPLAY_V1
++#[cfg(all(test, feature = "orb-metal", target_os = "macos"))]
++mod orb_replay {
++    use super::*;
++    use lean_xmss::metal_chains::{self as metal, Finish, Sample, Variant, Vote};
++    use std::fmt::Write as _;
++    use std::sync::mpsc::sync_channel;
++    use std::time::Instant;
++
++    use rayon::prelude::*;
++    static MULTI: std::sync::atomic::AtomicBool=std::sync::atomic::AtomicBool::new(false);
++    const CAPACITY: usize = 256;
++    const STEP: usize = 89; // coprime with both fixture sizes
++
++    #[derive(Clone)]
++    struct Input {
++        pk: XmssPublicKey,
++        root: [u8; 32],
++        signature: XmssSignature,
++    }
++
++    impl Input {
++        // Same padding as types::pq::signatures::xmss_message.
++        fn message(&self) -> [u8; XMSS_MESSAGE_BYTES_LEN] {
++            let mut message = [0; XMSS_MESSAGE_BYTES_LEN];
++            message[..32].copy_from_slice(&self.root);
++            message
++        }
++        fn vote(&self) -> Vote {
++            (
++                LeanXmssPublicKey::from_bytes(self.pk.as_bytes()),
++                self.message(),
++                LeanXmssSignature::from_bytes(self.signature.as_bytes()),
++            )
++        }
++    }
++
++    fn load() -> Vec<Input> {
++        let text = std::fs::read_to_string(std::env::var_os("ORB_REPLAY_INPUT").unwrap()).unwrap();
++        let mut seen = std::collections::HashSet::new();
++        let mut inputs = Vec::new();
++        for line in text.lines() {
++            let columns: Vec<_> = line.split(',').collect();
++            let [pk, root, signature, leaf] = columns.as_slice() else { panic!("bad replay row") };
++            let row = Input {
++                pk: pk.parse().unwrap(),
++                root: decode_hex(root).unwrap(),
++                signature: signature.parse().unwrap(),
++            };
++            assert_eq!(row.signature.leaf_index(), leaf.parse::<LeafIndex>().unwrap());
++            assert!(seen.insert((row.pk, row.signature.leaf_index())));
++            inputs.push(row);
++        }
++        if std::env::var("ORB_REPLAY_SLOT").as_deref() == Ok("1") {
++            assert_eq!(inputs.len(), CAPACITY, "expected 256 distinct voters at one slot");
++            for input in &inputs {
++                assert_eq!(input.root, inputs[0].root);
++                assert_eq!(input.signature.leaf_index(), 17);
++            }
++            // Duplicate (pubkey, leaf) pairs were rejected above.
++        } else {
++            assert_eq!(inputs.len(), 384, "expected four VC runs of 96 measured votes");
++        }
++        inputs
++    }
++
++    struct Timing {
++        ns: u128,
++        gpu: Option<Sample>,
++    }
++
++    fn check_batch(batch: &[Input], gpu: bool, reject: Option<usize>) -> Timing {
++        assert!(metal::take_sample().is_none(), "stale GPU results");
++        let start = Instant::now();
++        let valid = if gpu {
++            // Time conversion from the Lighthouse byte types, initial packing,
++            // job preparation, GPU submission, synchronization and result checks.
++            let votes = batch.iter().map(Input::vote).collect::<Vec<_>>();
++            metal::verify_batch(&votes).expect("Metal replay")
++        } else if batch.len()>1 && MULTI.load(std::sync::atomic::Ordering::Relaxed) {
++            batch.par_iter().map(|v| super::verify(&v.pk, &v.message(), &v.signature)).collect()
++        } else {
++            batch.iter().map(|v| super::verify(&v.pk, &v.message(), &v.signature)).collect()
++        };
++        let ns = start.elapsed().as_nanos();
++        let sample = metal::take_sample();
++        assert!(ns > 0);
++        assert_eq!(valid.len(), batch.len());
++        for (i, &result) in valid.iter().enumerate() {
++            assert_eq!(result, reject != Some(i), "wrong verdict at index {i}");
++        }
++        if gpu {
++            let s = sample.expect("missing Metal submission");
++            assert_eq!(s.rows, batch.len());
++            assert!(s.threads > 0 && s.gpu_ns > 0);
++        } else {
++            assert!(sample.is_none(), "CPU replay used Metal");
++        }
++        Timing { ns, gpu: sample }
++    }
++
++    fn preflight(inputs: &[Input], gpu: bool) {
++        for chunk in inputs.chunks(CAPACITY) {
++            check_batch(chunk, gpu, None);
++        }
++        // Damage a path byte, not the signed message. This still reaches the
++        // GPU tail and tests the result at a nonzero index in the mixed batch.
++        for count in [1, CAPACITY] {
++            let mut mixed = inputs[..count].to_vec();
++            let index = count / 2;
++            mixed[index].signature.0[XMSS_SIGNATURE_BYTES_LEN - 1] ^= 1;
++            check_batch(&mixed, gpu, Some(index));
++        }
++        eprintln!("ORB_PREFLIGHT gpu={gpu} valid={} altered_rejected=2", inputs.len());
++    }
++
++    #[test]
++    #[ignore = "local Lighthouse VC fixture replay on Apple Metal"]
++    fn verify_vc_batch() {
++        let pairs: usize = std::env::var("ORB_REPLAY_PAIRS").unwrap().parse().unwrap();
++        let warm: usize = std::env::var("ORB_REPLAY_WARM").unwrap().parse().unwrap();
++        assert!(pairs >= 80 && pairs % 2 == 0 && warm % 2 == 0);
++        if std::env::var("ORB_RAYON").as_deref()==Ok("1") {
++            MULTI.store(true, std::sync::atomic::Ordering::Relaxed);
++            rayon::ThreadPoolBuilder::new().num_threads(8).build_global().unwrap();
++            eprintln!("ORB_RAYON threads={}",rayon::current_num_threads());
++        }
++        let mut inputs = load();
++        let size = inputs.len();
++        // A selected batch is contiguous, even if it wraps past the end.
++        inputs.extend_from_within(..CAPACITY - 1);
++        let inputs = &inputs[..];
++        let mut out = String::from(
++            "signature_bytes,phase,pair,batch,offset,order,cpu_ns,gpu_wall_ns,gpu_ns,gpu_rows,gpu_threads\n"
++        );
++
++        // Each thread has independent TLS. One outstanding synchronous request
++        // at a time. No overlap, each timer starts on the executing thread.
++        metal::use_cpu();
++        preflight(&inputs[..size], false);
++        std::thread::scope(|scope| {
++            let (request, jobs) = sync_channel::<(usize, usize)>(0);
++            let (reply, result) = sync_channel::<Timing>(0);
++            let (ready, wait) = sync_channel::<()>(0);
++            let worker = scope.spawn(move || {
++                let info = metal::pipeline(Variant::Sorted).unwrap();
++                eprintln!("ORB_REPLAY device={} kernel={} width={} finish=Fused capacity={CAPACITY}",
++                          info.device, info.kernel, info.width);
++                metal::prepare_verify(Variant::Sorted, 64, CAPACITY, Finish::Fused, 64).unwrap();
++                preflight(&inputs[..size], true);
++                ready.send(()).unwrap();
++                for (offset, n) in jobs {
++                    reply.send(check_batch(&inputs[offset..offset + n], true, None)).unwrap();
++                }
++                metal::use_cpu();
++            });
++            wait.recv().unwrap();
++            for n in [1, CAPACITY] {
++                for round in 0..(warm + pairs) {
++                    let (phase, pair) = if round < warm {
++                        ("warm", round)
++                    } else {
++                        ("measure", round - warm)
++                    };
++                    let offset = (round * STEP) % size;
++                    let cpu = || check_batch(&inputs[offset..offset + n], false, None);
++                    let gpu = || {
++                        request.send((offset, n)).unwrap();
++                        result.recv().unwrap()
++                    };
++                    let (c, g, order) = if pair % 2 == 0 {
++                        let c = cpu();
++                        (c, gpu(), "AB")
++                    } else {
++                        let g = gpu();
++                        (cpu(), g, "BA")
++                    };
++                    let s = g.gpu.unwrap();
++                    writeln!(&mut out, "{},{phase},{pair},{n},{offset},{order},{},{},{},{},{}",
++                        XMSS_SIGNATURE_BYTES_LEN,c.ns,g.ns,s.gpu_ns,s.rows,s.threads).unwrap();
++                }
++            }
++            drop(request);
++            worker.join().unwrap();
++        });
++        std::fs::write(std::env::var_os("ORB_REPLAY_OUTPUT").unwrap(), out).unwrap();
++    }
++}
+diff --git a/crypto/xmss/src/tests.rs b/crypto/xmss/src/tests.rs
+index e7fb274..8372473 100644
+--- a/crypto/xmss/src/tests.rs
++++ b/crypto/xmss/src/tests.rs
+@@ -45,15 +45,15 @@ fn independent_merkle_root(bytes: &[u8]) -> [u8; 32] {
+ #[test]
+ fn sizes_match_the_spec() {
+     assert_eq!(XMSS_SECRET_KEY_BYTES_LEN, 32);
+-    assert_eq!(XMSS_MESSAGE_BYTES_LEN, 40);
+-    assert_eq!(<XmssPublicKey as Encode>::ssz_fixed_len(), 40);
+-    assert_eq!(<XmssSignature as Encode>::ssz_fixed_len(), 2264);
++    assert_eq!(XMSS_MESSAGE_BYTES_LEN, 32);
++    assert_eq!(<XmssPublicKey as Encode>::ssz_fixed_len(), 32);
++    assert_eq!(<XmssSignature as Encode>::ssz_fixed_len(), 1556);
+     assert!(<XmssPublicKey as Encode>::is_ssz_fixed_len());
+     assert!(<XmssSignature as Decode>::is_ssz_fixed_len());
+     // 40 bytes are one full chunk and one of 8 bytes.
+-    assert_eq!(XMSS_PUBLIC_KEY_BYTES_LEN.div_ceil(32), 2);
+-    // 2264 bytes are 70 full chunks and one of 24 bytes.
+-    assert_eq!(XMSS_SIGNATURE_BYTES_LEN.div_ceil(32), 71);
++    assert_eq!(XMSS_PUBLIC_KEY_BYTES_LEN.div_ceil(32), 1);
++    // 1556 bytes are 70 full chunks and one of 24 bytes.
++    assert_eq!(XMSS_SIGNATURE_BYTES_LEN.div_ceil(32), 49);
+ }
+ 
+ #[test]
+@@ -115,7 +115,7 @@ fn the_public_key_depends_on_the_leaves() {
+     assert_eq!(secret_key(1).public_key(), public_key);
+ }
+ 
+-/// Fixture from leanVM bindings-v0.25.0, crates/lean_xmss/tests/lean_xmss/known_answer.hex.
++/// Fixture from leanVM bindings-v0.22.0, crates/lean_xmss/tests/lean_xmss/known_answer.hex.
+ /// The message follows known_seed_and_message in crates/lean_xmss/src/scheme.rs.
+ #[test]
+ fn verifies_the_lean_xmss_known_answer() {
+@@ -258,7 +258,7 @@ fn cache_with_a_tampered_tree_level_is_refused() {
+     let key = XmssSecretKey::from_seed_pruned(&seed, 1020..=1030).unwrap();
+     let mut bytes = key.cache_to_bytes();
+     // The two ends of the range, then one 20-byte node for each of the two subtrees.
+-    assert_eq!(bytes.len(), 8 + 2 * 20);
++    assert_eq!(bytes.len(), 8 + 2 * 16);
+     bytes[8] ^= 1;
+     assert!(XmssSecretKey::from_cache_bytes(&seed, key.public_key(), &bytes).is_none());
+ }
+@@ -284,7 +284,7 @@ fn verify_binds_key_leaf_and_message() {
+     assert!(!verify(&other_leaves, &message(2), &signature));
+     // The leaf rewritten to another one: the signature no longer verifies.
+     let mut bytes = signature.to_bytes();
+-    bytes[..4].copy_from_slice(&(LEAF + 1).to_be_bytes());
++    bytes[..4].copy_from_slice(&(LEAF + 1).to_le_bytes());
+     let relabelled = XmssSignature::from(bytes);
+     assert_eq!(relabelled.leaf_index(), LEAF + 1);
+     assert!(!verify(&public_key, &message(2), &relabelled));
+@@ -336,18 +336,18 @@ fn ssz_round_trip() {
+     assert_eq!(
+         XmssSignature::from_ssz_bytes(&bytes[1..]),
+         Err(DecodeError::InvalidByteLength {
+-            len: 2263,
+-            expected: 2264
++            len: 1555,
++            expected: 1556
+         })
+     );
+-    assert_eq!(signature.leaf_index(), u32::from_be_bytes([0, 1, 2, 3]));
++    assert_eq!(signature.leaf_index(), u32::from_le_bytes([0, 1, 2, 3]));
+ }
+ 
+ #[test]
+ fn serde_round_trip() {
+     let public_key = XmssPublicKey::from([0xab; XMSS_PUBLIC_KEY_BYTES_LEN]);
+     let json = serde_json::to_string(&public_key).unwrap();
+-    assert_eq!(json, format!("\"0x{}\"", "ab".repeat(40)));
++    assert_eq!(json, format!("\"0x{}\"", "ab".repeat(32)));
+     assert_eq!(
+         serde_json::from_str::<XmssPublicKey>(&json).unwrap(),
+         public_key
+@@ -355,31 +355,31 @@ fn serde_round_trip() {
+ 
+     let signature = XmssSignature::from([0xcd; XMSS_SIGNATURE_BYTES_LEN]);
+     let json = serde_json::to_string(&signature).unwrap();
+-    assert_eq!(json, format!("\"0x{}\"", "cd".repeat(2264)));
++    assert_eq!(json, format!("\"0x{}\"", "cd".repeat(1556)));
+     assert_eq!(
+         serde_json::from_str::<XmssSignature>(&json).unwrap(),
+         signature
+     );
+ 
+     // No prefix, bad hex, wrong length.
+-    assert!(serde_json::from_str::<XmssPublicKey>(&format!("\"{}\"", "ab".repeat(40))).is_err());
+-    assert!(serde_json::from_str::<XmssPublicKey>(&format!("\"0x{}\"", "zz".repeat(40))).is_err());
+-    assert!(serde_json::from_str::<XmssPublicKey>(&format!("\"0x{}\"", "ab".repeat(32))).is_err());
+-    assert!(serde_json::from_str::<XmssSignature>(&format!("\"0x{}\"", "ab".repeat(40))).is_err());
++    assert!(serde_json::from_str::<XmssPublicKey>(&format!("\"{}\"", "ab".repeat(32))).is_err());
++    assert!(serde_json::from_str::<XmssPublicKey>(&format!("\"0x{}\"", "zz".repeat(32))).is_err());
++    assert!(serde_json::from_str::<XmssPublicKey>(&format!("\"0x{}\"", "ab".repeat(XMSS_PUBLIC_KEY_BYTES_LEN - 1))).is_err());
++    assert!(serde_json::from_str::<XmssSignature>(&format!("\"0x{}\"", "ab".repeat(32))).is_err());
+ }
+ 
+ #[test]
+-fn public_key_tree_hash_root_is_that_of_two_chunks() {
++fn public_key_tree_hash_matches_fixed_width() {
+     // `Bytes40` is one full chunk and one of 8 bytes.
+     let raw_key: [u8; XMSS_PUBLIC_KEY_BYTES_LEN] = std::array::from_fn(|i| i as u8 + 1);
+     let public_key = XmssPublicKey::from(raw_key);
+     let mut first_chunk = [0; 32];
+     first_chunk.copy_from_slice(&raw_key[..32]);
+     let mut second_chunk = [0; 32];
+-    second_chunk[..8].copy_from_slice(&raw_key[32..]);
++    second_chunk[..0].copy_from_slice(&raw_key[32..]);
+     assert_eq!(
+         public_key.tree_hash_root().0,
+-        hash32_concat(&first_chunk, &second_chunk)
++        first_chunk
+     );
+     assert_eq!(
+         public_key.tree_hash_root().0,
+@@ -399,7 +399,7 @@ fn signature_tree_hash_root_matches_independent_merkleization() {
+         let signature = XmssSignature::from_bytes(&raw).unwrap();
+         assert_eq!(signature.tree_hash_root().0, independent_merkle_root(&raw));
+     }
+-    // 71 chunks pad to 128 leaves: the root is not that of the 2264 bytes packed any
++    // 71 chunks pad to 128 leaves: the root is not that of the 1556 bytes packed any
+     // other way, e.g. as a list would be (with a length mix-in).
+     let signature = XmssSignature::from([0xff; XMSS_SIGNATURE_BYTES_LEN]);
+     let vector_root = independent_merkle_root(&[0xff; XMSS_SIGNATURE_BYTES_LEN]);
+diff --git a/crypto/xmss/test_vectors/known_answer.hex b/crypto/xmss/test_vectors/known_answer.hex
+index 6e48ad1..5486e3a 100644
+--- a/crypto/xmss/test_vectors/known_answer.hex
++++ b/crypto/xmss/test_vectors/known_answer.hex
+@@ -1,2 +1,2 @@
+-d51bffa9da54cf6007577347797c61bff50f23c930ed5c5a14710eca14ddc0a77df082904ab2866c
+-a5c37e1996aecf6a92726b287905c4e92009ff4235f0a38a79096857241b5c429bb901aff32519290260f08b388857723b3023ef5c35585c9834ebff8cbce07fc4a60718d15e7ca4746d9bb25df0c05ae4fd42450b9c8de8d7527b5055ae41efbe972af469db4d404867a64af2730de98fd9aec6135538557cb012b8a650fa4fd2e364b8a030081de6bc36193969a1dfe0756b0567e4327c84e15c37c62125c49f1f2e6244a15772dbe499861ea73a9953cdd4151acafb5bdcba42cf9287831433e3435dd1108356aa40c82830963f8841d20b550295df4a2b061c4da330da54ecd55dac8c8284747cdc780fe903721e929e660ab6a98431dd0cfee2594c06a9f861a27cd67b6ab7d0aa120095736802040eb5b3d98322611cf9f9b44018fb53d58d3db042d4876c4dd61d3e8ef8924af970f2c60f7f01a632d664105131388563b7439bc35d42ddfef1ed2d000e4aeb410fb7e9822cbe42f0e6c0b36aca3f07bb54e7dee3960175daf266201ca8d6bb736e6d741732ca4db87ab73c4ac2782507b63b341dc4887b3287b1aafb757cad26b6a476f9bd3d9450540a2d38b82258e3620e6a87ac1086e2f3f8f5e3f7215133b1d8f083ab5b99b6e3e2f48651342d53ac1a45e459bce535438b5fc1f732e22eba768166eb6345fac6b01f125fcaa7f6e620fa455cfb58f06e939fd0f497e510e272b3b7ac04c9b83c195abbf56ec1e580664ed9740692cedcc1676ccc9455fea292cc8c45c68e417d701229e9f9a6792d1c90fb0ffd44f5fda9a38161ca9743bf137bed394932b0821a5ca7b5467ffe0a742c25b608790415f2906e592edcaa24f79cd307a251d91938f34c54aa5f64eac2594e33994909c861c8693911e8a256ac1a0372cd04c673dc0806c2ed8291398fcccc987ecbe53e5729bf0373e062e934b284612003056ec8717318817c3bf88b4ced2af65a37831f052f219c95d72850065f60b3d0b75eba97a0dce5833d99edc8356d1310b093a1135f35476596f0e9286bb4ddc8e7b640fe1f730cd08c333866972015978767990d0c9801b6c61d8af853acfbcafe03573ad144b0c9b28704d8990e8fe86db7bf99c2c746293f7f87ff8eceaa1bc7c5b21cc81a99066439c6deb800095a146ab393c3e826f125e9c1a926a3692993dd64ac3645b1deefcac5deef3ebf72fa66f827712cd2b07ac7489a3dd518612b94ee132f61d4e15b69a030ea2899b9be30bb47e9520a5be6931eaaf2ae627cca87013e62550784cd13ea68235b4d65dce60febf8cdeee2daa11a33a031d356cf86954fed62c0303799d2c1618721449e20601b67b573c4a40382cacf47ce003b679019c4b97192b979f21eca5708d820ed0d67eed19ea2b79f938c5200aa2f8c659aa6b437586033e3a7160f9dd7c791f955112f1fb0eef93cb067669b150fa6a9474f86482178ade2b3e3cdabd9ed8c9a51bde72eddf1a54c742e4a7120b962b3a4198797558f343fb5a91dfa85dbf5c9ed146f64ce60f979fb2411a02dc5e1421781dfab2ab46ea026171b27c5b1bfb848200a0bf677525b66b5938bb423710e1f1d09aaafa4174f1861b517599885083f934f583bb36cab1fee4b33faacb3f6ebd716fa32ccd4f8e2e1fd9cdd74a51c8d97b0a85c19a6ddf0d928b95069b1f8a493333bdce0ae34005e825e6c1ab3793d6d546028f8b578f7d6ccce4348173f99b44d05daa21b236bf571fd0b4344ddfc9597de49e59d9ce9d90d0a8f9e42562d5ed60dbe661ec64e4e341cdeb32755d561ac9b74c277a1f5d0ea23e94f5d5aa0bb5d89d5fd6139073794a7a593210320ecf3884bbad49c83ec731173a9dbf2917a66ffbe882e62a2e9b32da7f9c43e901c659e235dfb008286cffcf224ef680cd2b7e2aa8b05cd4a0f524ec1d7625bd65eddd233d206887bc2a1f05e9031fc91d3f46c9c43a48aac2760d3dbe9ffbe3649c1e4e956337f58a42930ef16fa8c761f830b4893979d8da9890caf1374a10a7e2f8188dcd7baab5ee49bf260876fe5563f7dbdc9d621bd62921e00e81c69e41cfbb275c41146a9a6cd9964bb6cee1ee2f6d2b0dfcd05572a5d12b5005543e47b9acd654bcd5b0d8c462790a58a63c6368e1ae0d5af9cc7bb686883b9a64f6e15e0d5b412c05a96912697c6a4133a844cc2ffc01631b7a113d1a8ab0b69ac9c5dd352ac2603e9fbacea89ab965c46a9d42195f9afc6de271a515784e3db6968b0b0a566dd04e3961df9507130705e70dea7837959dc7078bc0b50f5617bcb40b6c2aeb4ffe1faf62eceb67ba4bb834e8aa3eed1b88d1120f9e44ba27ef59e6ea0a3d5d3fc47fe4c157c1889974781326c7912db9918297258a5973e867561ce8ef730df0f875e94e2e98317e3b0227c2c6ab944c06d3442079cab067da41bacf419616bc40d3d410955e9f960fa29bbb36a6a8ecf1762eeba3360a4382dc7a35ab9036db13809869a6d934be795b630385d6cba0ce2f38059575113d3ba2076db9d7316ab46072f40fd205d8c3d89900bc4e6ebf49662e992c6d661dc9350ac5a411cdeb8f3a6b5ba34bf038453e2b846b7167840de70290000000000000000000000000000000000fe7da13d84f49fd118dbad6791c4d39e289e0c47b662b402917680493ca18fc6b92a869af303f7384a40876851e35298d986b29e3359d16e8455b2fc7f4aa340d56b98f63501e95101cd73feef3a681dee52e823b27da01001a843630902c875913de7db1f43df40bddd01618b5df577187103e2aa686ad75b822936c0bf3516c491257bb652d80f1284b72fff3d21d8a708cbf9840d3d73c09c3a83f1f709474c486d620bb76ca625d542417110f8b123599b2ad1fad0ff8b3e7b4d3629c2535a1cb7543b21deaec453bc28a0b84a119368eebfbc62aab04b19b94aed91c7afa14134be6e953291c534a4f835fdea8e02deb63b776291da897c02e876765dfe22fc682715c026fab153993f7934dc4d9a199d12c3de3b88755ed70f9dda6b77e6056cc52f339dd6fde957ff92d0c43edf7ba79c1bfa24c6b242a573f3c29a4b092ad38f825882348e03b280982ed674b822b09795d9ecf5ac7ad62feeb9d4a693c91112b01d7ba154390b8cb793fedca89cee552a5d95e53deb129f2dc47685d03c10c0f392d0a1a0d18479f833bec59775511fbf79b19e834179a7d8ed1c8696ffed66
++cfb345159c8d9311cc9f406bb974188b2a9037276d70c0ba1d31ce36b3a0d51d
++197ec3a5e8c723722775fe8c589fb57fd5b6fcef124bbd0c52de07a7c69cd102bfafaa6b761d8b2499454405b36d4171d8aea5c3edcd6215db6b2b59c013dc13a6a4865a958dfb5d5138ab84cb634992e18d59e98f7e05de7778b0350786fae585032fc28c0272d0869f4fda2ef5a8826c432d3ab0f72036893d5069bbc6a5226277ca368bb84474188be2b97e6b29e467bfad41422dbb3680dc4c6cff5b644ea92ef49e0b5336d137143630c6af8f3d4c851523535bb3c1356480853ec461bcd2f31e64171443760e1143b8efa79b1a311af8d827333360b0e942886e046b8ac25b79859d42556a47319dde3a3860b5937ca4eac73db2d6282538c3080b0d9bfd14345f345188e773d4fa5a1ef74d88063a99a97d249592b5bcc4c77c1c9d6831db3f3d40e5cef260550328ebfacd9f50b5af46bdfb01082911ec96435d491749f29b98950b88c001fd670e8ef6c034d05eace6e4e835cdcbc3dcd127b9c1619ec9b02af04fe7810e4b709545a0d3318c7e03409c272128267407e3f7df476e66c50dfd923909d243f0f7784ca506fa308e18618c2cc0df769e131cb316efcfe22a92f2ee6724994403256cd44d675cf7c24134108ee1ed3a3a02e4b430a3a80fec366e48e005ba3066ac3b6253fc0d4e4b952d6a75e2c3802bb6766a05df043f3746cf687c1dad9bcb538fec077ac85c6307b337a8970874a6174f1904decf605b8b294aa3880aaab9a457dede3c1e4e4a5b8d0c8ff6abc3e45f61bfd40ae68e9c512cc080806d9d0a5a49fee1f7c1cbf42a56f90223f86e14f23cb83154eb3c1ab97fb04453ac74e99cc73b99a35949ddc7c8d2e39b9b408904d05d78b3acb9126e969cfd9210e9f91a241ce1a115215919d369c925dbb9c8a8ed8453e0b234e6bdd547ea5d3d199b3180a268a7882d6429f1d33f71c5c3ae6f3f01b196dce5305ad3a6dc34126be353be7399dc361cf183b6e9bb8ddca727f45340335c1ea2f49c5e0628fc1345ced189955522f747e8e4ae678648d4766c6d7fae1c8e95b3c12eef8db74f9176bc74ac42bbdcba9ca2896a2cf474677c8629ef254ce6cfedbc68eb57b94573c2b2996e6925abebf24d7ec9a8a2a60002aea07de283b47c7ab2ea7bc87d27b8d9fe437616f76839f26e850897e48dd7d0e062682f34208908503e5745b83bfc185ec1b28f852e8c0280ef749487056a2dd62dbe45a68e8b5ebc6382c53683216e7ed8e81be9a7be68fa844d77833e101e81d4a9a139e239cc92bad39fc051d473c1b30bdaa27ff23501e4c032724fa73c63622b04a02a0fc7855449292a56442eb419b7f852d53e981a73b7bcd9d163e2d79f6ecd2af17370196dce923451a77b0076295e53b5b96dfc332d3037bb70e632c7f9e3b177c572b5892732bbfbe992c3a94d4da76df1796984d0dded4250af1c1402004b430a710adc9fa1bf62eadb39a51ee470c80d2d43283bed9833b1cbfd7cf5a66b77e26ed82cd228b72374629983f348eed577253247a20d741d9e680ee0a5842838a469c1d734d16b7a4d23a8e205df1e293b541d7ba9b8735ba245498c7ebe9105d560f1f56938175a9111baa5f84ddbd5e88725fb5a24c36f59fcd008ce68900068f545d305abd64e32044d58e05efdf293c827deb86238a1931cbc3d3aa00c856a475747258f2bb3d7d3e43788864329e6f32692b62d838cba27706848e616c003d7cf9954e4f44e486e943ab869d3a225072c09699ff4b57e01bcdf480b21a57956685c65921200f326ed42615b10c976d40638cd9ab9ba6824321f9f4da45be48ae70b690b57af73cfa8614bc8e212ad8bef0c55cefad1283f3aaa95d83c739158eb6c83daa4ecbf2904e5cc69590a0648a0e2cb945b17bc51ed6a213b052362b0bc9267829de5f6d462091dcd0ddcc753ca7bd3c16fcc366af1f22b1d7f6cbdb7d8b0df20b8bbdba91d1127d19a7b5a3a1a539791727fc07700be5f38c47bcaffcf1c81d9680a0486eac7aafe3593b207472e2b721e167f627ca5f01347d8bff601d775c2634cc1dda9241052432ded36f1952a370baa5684b7306918c02bed10b36ace2cae5c577d246b40eb35cd1f45c4368d0dee7909a4da7c129cdff6bb613ee4b535d31214a4d10fa23e1b175bb82939b9b7d23f604c1ad281d8ee277c94781b67308bca5b073cd3839957e00e97ddde29
+diff --git a/validator_client/initialized_validators/src/izar_package.rs b/validator_client/initialized_validators/src/izar_package.rs
+index da312d9..61c4fe9 100644
+--- a/validator_client/initialized_validators/src/izar_package.rs
++++ b/validator_client/initialized_validators/src/izar_package.rs
+@@ -1,4 +1,4 @@
+-//! Devnet-only adapter for one local eth2-val-tools 0.25 validator package.
++//! Devnet-only adapter for one local eth2-val-tools 0.22 validator package.
+ //! The manifest selects cache ranges. Only the supplied genesis authenticates the registry.
+ //! Sparse records are indexed by ERC-8517 account, not by validator index.
+ use super::{InitializedValidators, get_lockfile_path};
+@@ -49,8 +49,8 @@ fn window(value: &str) -> Result<RangeInclusive<u32>, String> {
+ 
+ impl Manifest {
+     fn windows(self) -> Result<Windows, String> {
+-        if !matches!(self.leanvm.as_str(), "0.25" | "0.25.0") {
+-            return Err("Regenerate the key package with leanVM 0.25".into());
++        if !matches!(self.leanvm.as_str(), "0.22" | "0.22.0") {
++            return Err("Regenerate the key package with leanVM 0.22".into());
+         }
+         Ok(Windows {
+             xmss: window(&self.xmss_leaves)?,
+@@ -62,7 +62,7 @@ impl Manifest {
+ impl Windows {
+     fn xmss_record_len(&self) -> u64 {
+         let nodes = u64::from(*self.xmss.end() / 1024 - *self.xmss.start() / 1024) + 1;
+-        8 + 20 * nodes
++        8 + 16 * nodes
+     }
+     fn vrf_record_len(&self) -> u64 {
+         let count = u64::from(*self.vrf.end()) - u64::from(*self.vrf.start()) + 1;
+@@ -209,20 +209,20 @@ mod tests {
+     #[test]
+     fn rejects_stale_and_reversed_windows() {
+         assert!(manifest("0.24", "0:1023", "0:4095").windows().is_err());
+-        assert!(manifest("0.25", "0:1023", "9:8").windows().is_err());
+-        assert!(manifest("0.25", "0:4294967296", "full").windows().is_err());
++        assert!(manifest("0.22", "0:1023", "9:8").windows().is_err());
++        assert!(manifest("0.22", "0:4294967296", "full").windows().is_err());
+     }
+ 
+     #[test]
+     fn record_sizes_match_eth2_val_tools() {
+-        let w = manifest("0.25", "0:65535", "0:1048575").windows().unwrap();
+-        assert_eq!(w.xmss_record_len(), 1288);
++        let w = manifest("0.22", "0:65535", "0:1048575").windows().unwrap();
++        assert_eq!(w.xmss_record_len(), 1032);
+         assert_eq!(w.vrf_record_len(), 41008);
+-        let w = manifest("0.25", "full", "full").windows().unwrap();
+-        assert_eq!(w.xmss_record_len(), 80 * 1024 * 1024 + 8);
++        let w = manifest("0.22", "full", "full").windows().unwrap();
++        assert_eq!(w.xmss_record_len(), 64 * 1024 * 1024 + 8);
+         assert_eq!(w.vrf_record_len(), 40 * 65536 + 48);
+-        let w = manifest("0.25", "1023:1024", "1:4").windows().unwrap();
+-        assert_eq!(w.xmss_record_len(), 48);
++        let w = manifest("0.22", "1023:1024", "1:4").windows().unwrap();
++        assert_eq!(w.xmss_record_len(), 40);
+         assert_eq!(w.vrf_record_len(), 168);
+     }
+ 
+diff --git a/validator_client/initialized_validators/src/lib.rs b/validator_client/initialized_validators/src/lib.rs
+index 140f0f3..1215955 100644
+--- a/validator_client/initialized_validators/src/lib.rs
++++ b/validator_client/initialized_validators/src/lib.rs
+@@ -1582,7 +1582,7 @@ mod pq_tests {
+     use zeroize::Zeroizing;
+     fn signer(byte: u8) -> Arc<PqSigner> {
+         Arc::new(PqSigner::new(
+-            PqValidatorIdentity::new(XmssPublicKey::from([byte; 40]), None),
++            PqValidatorIdentity::new(XmssPublicKey::from([byte; 32]), None),
+             PqSeeds::new(Zeroizing::new([byte; 32]), Zeroizing::new([byte; 32])),
+             0..=15,
+             4,
+@@ -1613,7 +1613,7 @@ mod pq_tests {
+             validators
+                 .pq_signer(&first)
+                 .map(|signer| signer.xmss_public_key()),
+-            Some(XmssPublicKey::from([1; 40]))
++            Some(XmssPublicKey::from([1; 32]))
+         );
+         assert!(validators.pq_signer(&second).is_none());
+         validators.check_pq_network(1).unwrap();
+@@ -1626,7 +1626,7 @@ mod pq_tests {
+         ));
+         assert!(matches!(
+             validators.set_pq_signer(second, signer(1)),
+-            Err(Error::DuplicatePqPublicKey(key)) if key == XmssPublicKey::from([1; 40])
++            Err(Error::DuplicatePqPublicKey(key)) if key == XmssPublicKey::from([1; 32])
+         ));
+         assert_eq!(validators.num_enabled(), 1);
+         validators.set_pq_signer(second, signer(2)).unwrap();
+diff --git a/validator_client/lighthouse_validator_store/src/izar.rs b/validator_client/lighthouse_validator_store/src/izar.rs
+index 91e071e..9b8874e 100644
+--- a/validator_client/lighthouse_validator_store/src/izar.rs
++++ b/validator_client/lighthouse_validator_store/src/izar.rs
+@@ -399,6 +399,8 @@ impl<T: SlotClock + 'static, E: EthSpec> LighthouseValidatorStore<T, E> {
+ 
+             // Committed before the signature exists. A failure after this point leaves the
+             // leaf with this message.
++            #[cfg(test)]
++            let orb_db_timer = std::time::Instant::now();
+             let leaf_index = slashing_protection
+                 .with_transaction(|txn| {
+                     // The exclusive SQLite transaction can take time to enter. An expired
+@@ -437,6 +439,8 @@ impl<T: SlotClock + 'static, E: EthSpec> LighthouseValidatorStore<T, E> {
+                         .map(Ok)
+                 })
+                 .map_err(Error::Slashable)??;
++            #[cfg(test)]
++            ORB_DB_NS.store(orb_db_timer.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+             // A reservation that committed before expiry stays with the same signing root.
+             check()?;
+ 
+@@ -776,3 +780,10 @@ pub(super) fn record_izar_signing_result<R>(
+     };
+     validator_metrics::inc_counter_vec(counter, &[status]);
+ }
++
++#[cfg(test)]
++static ORB_DB_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++#[cfg(test)]
++pub(super) fn orb_db_ns() -> u64 {
++    ORB_DB_NS.swap(0, std::sync::atomic::Ordering::Relaxed)
++}
+diff --git a/validator_client/lighthouse_validator_store/src/izar_tests.rs b/validator_client/lighthouse_validator_store/src/izar_tests.rs
+index 1f73226..8923b86 100644
+--- a/validator_client/lighthouse_validator_store/src/izar_tests.rs
++++ b/validator_client/lighthouse_validator_store/src/izar_tests.rs
+@@ -135,7 +135,7 @@ async fn harness_without_leaf_counters(
+     let store = Arc::new(LighthouseValidatorStore::new(
+         initialized_validators,
+         slashing_protection,
+-        GENESIS_VALIDATORS_ROOT,
++        std::env::var("ORB_GENESIS_ROOT").map(|s| s.parse::<Hash256>().expect("genesis root")).unwrap_or(GENESIS_VALIDATORS_ROOT),
+         spec.clone(),
+         doppelganger_service,
+         slot_clock_at(CURRENT_SLOT),
+@@ -932,7 +932,7 @@ async fn only_a_validator_with_a_checked_key_that_may_sign_signs() {
+     let other_network = registered_validator(3);
+     let other_network_signer = Arc::new(PqSigner::new(
+         PqValidatorIdentity::new(
+-            XmssPublicKey::from([4; 40]),
++            XmssPublicKey::from([4; 32]),
+             Some(PqAccountPath::new(other_chain_id, PqRole::Validator, 0).unwrap()),
+         ),
+         seeds(4),
+@@ -1173,3 +1173,258 @@ async fn external_izar_signing_restart() {
+         }
+     }
+ }
++
++// ORB_BENCH_BEGIN
++/// One selected validator, one attestation per simulated epoch, real persistent
++/// slashing protection. Only test keys are used. A fresh DB is used per process.
++#[tokio::test]
++#[ignore = "standalone CPU / Metal comparison with a private slashing database"]
++async fn orb_leanxmss_benchmark() {
++    use std::fmt::Write as _;
++    use std::time::Instant;
++
++    fn parameter(name: &str, default: usize) -> usize {
++        std::env::var(name)
++            .map(|s| s.parse().expect("integer benchmark setting"))
++            .unwrap_or(default)
++    }
++
++    fn hex_bytes(bytes: &[u8]) -> String {
++        let mut s = String::with_capacity(bytes.len() * 2);
++        for b in bytes {
++            write!(&mut s, "{b:02x}").unwrap();
++        }
++        s
++    }
++
++    let filename = std::env::var("ORB_BENCH_CSV").expect("absolute output path");
++    let backend = std::env::var("ORB_BACKEND").expect("cpu or gpu");
++    assert!(matches!(backend.as_str(), "cpu" | "gpu"));
++    let count = parameter("ORB_BENCH_COUNT", 96);
++    let warm = parameter("ORB_BENCH_WARM", 8);
++    let key_id = u8::try_from(parameter("ORB_BENCH_KEY", 61)).unwrap();
++    let gap = parameter("ORB_BENCH_GAP_MS", 0);
++    assert!(count > 0 && count <= 1023 && warm <= 1023 - count);
++    let (validator, signer) = (registered_validator(key_id), new_signer(key_id));
++    let harness = izar_harness(vec![(validator, signer.clone())]).await;
++    let pubkey = signer.xmss_public_key();
++    let mut out = String::from(
++        "backend,key_id,phase,ordinal,slot,epoch,leaf,signature_bytes,vc_ns,db_ns,sign_ns,self_verify_ns,recheck_ns,gpu_ns,hashes,submissions,bundled,generated_leaves,signing_root,pubkey,signature\n",
++    );
++    let mut times = Vec::with_capacity(count);
++    for i in 0..warm + count {
++        let slot = CURRENT_SLOT + (i as u64) * E::slots_per_epoch();
++        harness.store.slot_clock.set_slot(slot);
++        let data = attestation_data(slot, 1 + (i % 250) as u8);
++        let epoch = data.target.epoch;
++        let root = data.signing_root(harness.domain(Domain::BeaconAttester, epoch));
++        let inputs = vec![attestation_to_sign(validator, data.clone())];
++        if gap > 0 {
++            tokio::time::sleep(Duration::from_millis(gap as u64)).await;
++        }
++
++        // Keep setup, post-verification, formatting and file I/O out of the timer.
++        let start = Instant::now();
++        let signed = harness.sign_attestations(inputs).await;
++        let vc_ns = start.elapsed().as_nanos() as u64;
++        assert_eq!(signed.len(), 1, "missing vote for slot {slot}");
++        let vote = &signed[0];
++        let sample = xmss::orb_take_sample().expect("real lean_xmss::sign call");
++        let db_ns = super::izar::orb_db_ns();
++        let self_verify_ns = PqSigner::orb_self_verify_ns();
++        assert!(db_ns > 0 && sample.sign_ns > 0 && self_verify_ns > 0);
++        assert!(vc_ns >= db_ns + sample.sign_ns + self_verify_ns);
++        if backend == "gpu" {
++            assert!(sample.bundled && sample.submissions > 0 && sample.gpu_ns > 0);
++            assert_eq!(sample.leaf_count, 1024);
++            assert!(sample.hashes > 0 && sample.hashes % 16_384 == 0);
++        } else {
++            assert!(!sample.bundled);
++            assert_eq!((sample.submissions, sample.gpu_ns), (0, 0));
++        }
++        assert_eq!(vote.data, data);
++        assert_eq!(vote.signature.leaf_index(), FIRST_LEAF + i as u32);
++        let check = Instant::now();
++        assert!(xmss_verify(&pubkey, root, &vote.signature));
++        let recheck_ns = check.elapsed().as_nanos();
++        let phase = if i < warm { "warm" } else { "measure" };
++        if i >= warm {
++            times.push(vc_ns);
++        }
++        writeln!(
++            &mut out,
++            "{backend},{key_id},{phase},{i},{slot},{},{},{},{vc_ns},{db_ns},{},{self_verify_ns},{recheck_ns},{},{},{},{},{},{},{},{}",
++            epoch.as_u64(),
++            vote.signature.leaf_index(),
++            vote.signature.as_bytes().len(),
++            sample.sign_ns,
++            sample.gpu_ns,
++            sample.hashes,
++            sample.submissions,
++            sample.bundled,
++            sample.leaf_count,
++            hex_bytes(root.as_slice()),
++            hex_bytes(pubkey.as_bytes()),
++            hex_bytes(vote.signature.as_bytes()),
++        )
++        .unwrap();
++    }
++    times.sort_unstable();
++    let p50 = (times[(count - 1) / 2] + times[count / 2]) as f64 / 2e6;
++    let p95 = times[(count * 95).div_ceil(100) - 1] as f64 / 1e6;
++    std::fs::write(&filename, out).unwrap();
++    eprintln!(
++        "ORB_VC backend={backend} key={key_id} measured={count} warm={warm} p50_ms={p50:.6} p95_ms={p95:.6} csv={filename}"
++    );
++}
++// ORB_BENCH_END
++
++// ORB_WIRE_VC
++// This isolated process accepts one set of slot-one duties for a disposable
++// Izar genesis. The controller passes the roots and indices, never a secret.
++#[tokio::test]
++#[ignore = "explicit, local disposable orb-pair fixtures only"]
++async fn orb_live_vc() {
++    use std::io::{BufRead, Write};
++    let root: Hash256 = std::env::var("ORB_BLOCK_ROOT").unwrap().parse().unwrap();
++    let genesis: Hash256 = std::env::var("ORB_GENESIS_ROOT").unwrap().parse().unwrap();
++    let backend = std::env::var("ORB_BACKEND").unwrap();
++    assert!(matches!(backend.as_str(),"cpu" | "gpu"));
++    let assignments = std::env::var("ORB_DUTIES").unwrap();
++    let mut validators = Vec::new();
++    let mut duties = Vec::new();
++    let mut seen = std::collections::BTreeSet::new();
++    for item in assignments.split(',') {
++        let (committee, index) = item.split_once('/').unwrap();
++        let validator_index: u64 = index.parse().unwrap();
++        assert!(validator_index < 32 && seen.insert(validator_index));
++        let seed = (validator_index + 1) as u8;
++        let signer = new_signer(seed);
++        let id = types::xmss_deposit_pubkey(&signer.xmss_public_key());
++        validators.push((id, signer.clone()));
++        duties.push((id, signer, validator_index, committee.parse::<u64>().unwrap()));
++    }
++    let mut spec = ForkName::Izar.make_genesis_spec(types::MinimalEthSpec::default_spec());
++    spec.core_size = 16;
++    spec.orbit_size = 16;
++    let store = harness_without_leaf_counters(spec, validators, None).await;
++    for (id, _, idx, _) in &duties { store.store.set_validator_index(id, *idx); }
++    assert_eq!(store.store.start_izar_leaf_counters(Some(17)).unwrap().not_started, 0);
++    let slot = Slot::new(1);
++    store.store.slot_clock.set_slot(slot.as_u64());
++    let data = AttestationData {
++        slot, beacon_block_root: root,
++        target: Checkpoint { root, epoch: E::genesis_epoch() },
++        ..Default::default()
++    };
++    let domain = store.spec.get_domain(E::genesis_epoch(), Domain::BeaconAttester,
++        &store.spec.fork_at_epoch(E::genesis_epoch()), genesis);
++    let signing_root = data.signing_root(domain);
++    println!("\nORB_READY {}", duties.len());
++    std::io::stdout().flush().unwrap();
++    let mut lines = std::io::stdin().lock().lines();
++    for (id, signer, index, committee) in duties {
++        assert_eq!(lines.next().unwrap().unwrap(), format!("VOTE {index}"));
++        let inputs = vec![AttestationToSign {
++            attester_index:index, pubkey:id, committee_index:committee, data:data.clone(),
++        }];
++        let start = std::time::Instant::now();
++        let signed = store.sign_attestations(inputs).await;
++        let vc_ns = start.elapsed().as_nanos();
++        assert_eq!(signed.len(),1);
++        let v = &signed[0];
++        let sample = xmss::orb_take_sample().expect("sign must run");
++        let db_ns = super::izar::orb_db_ns();
++        assert_eq!((v.attester_index,v.committee_index),(index,committee));
++        assert_eq!(v.data, data);
++        assert_eq!(v.signature.leaf_index(),17);
++        assert!(db_ns>0 && PqSigner::orb_self_verify_ns()>0);
++        assert!(xmss_verify(&signer.xmss_public_key(), signing_root, &v.signature));
++        if backend=="gpu" {
++            assert!(sample.submissions>0 && sample.gpu_ns>0 && sample.bundled);
++            assert_eq!(sample.leaf_count,1024);
++        } else { assert_eq!(sample.submissions,0); }
++        let sig_hex: String = v.signature.as_bytes().iter().map(|b|format!("{b:02x}")).collect();
++        println!("ORB_RESPONSE {index} {sig_hex} {vc_ns} {} {db_ns} {} {} {}",
++            sample.sign_ns,sample.gpu_ns,sample.submissions,sample.bundled);
++        std::io::stdout().flush().unwrap();
++    }
++}
++
++// ORB_SLOT_VC
++#[tokio::test]
++#[ignore = "offline Izar slot-1 duty workload"]
++async fn orb_slot_sign() {
++    use std::fmt::Write as _;
++    use types::MainnetEthSpec as M;
++    let root: Hash256 = std::env::var("ORB_BLOCK_ROOT").unwrap().parse().unwrap();
++    let genesis: Hash256 = std::env::var("ORB_GENESIS_ROOT").unwrap().parse().unwrap();
++    let backend = std::env::var("ORB_BACKEND").unwrap();
++    assert!(matches!(backend.as_str(),"cpu" | "gpu"));
++    let spec = Arc::new(ForkName::Izar.make_genesis_spec(M::default_spec()));
++    assert_eq!((spec.core_size, spec.orbit_size), (7168, 1024));
++    let path = tempdir().unwrap();
++    let mut validators = InitializedValidators::from_definitions(
++        ValidatorDefinitions::open_or_create(path.path()).unwrap(),
++        path.path().into(),Default::default()).await.unwrap();
++    let db = SlashingDatabase::open_or_create(&path.path().join("slashing.sqlite")).unwrap();
++    let assignments = std::fs::read_to_string(std::env::var_os("ORB_SLOT_DUTIES").unwrap()).unwrap();
++    let mut duties = Vec::new();
++    let mut indices = std::collections::BTreeSet::new();
++    for row in assignments.lines() {
++        let fields = row.split(',').collect::<Vec<_>>();
++        let index = fields[0].parse::<u64>().unwrap();
++        let committee = fields[1].parse::<u64>().unwrap();
++        assert!(index < 16000 && indices.insert(index));
++        let mut seed = [0xD1u8;32];
++        seed[..8].copy_from_slice(&index.to_le_bytes());
++        let mut vrf = seed;
++        vrf[31] = 0xA8;
++        let signer = Arc::new(PqSigner::from_seeds(
++            PqSeeds::new(Zeroizing::new(seed),Zeroizing::new(vrf)), xmss_leaves(), VRF_TREE_DEPTH).unwrap());
++        let pk = signer.xmss_public_key();
++        assert_eq!(fields[2].parse::<XmssPublicKey>().unwrap(),pk);
++        let id = types::xmss_deposit_pubkey(&pk);
++        validators.set_pq_signer(id, signer).unwrap();
++        db.register_validator(id).unwrap();
++        duties.push((id,pk,index,committee));
++    }
++    assert_eq!(duties.len(),256);
++    let runtime = TestRuntime::default();
++    let store = Arc::new(LighthouseValidatorStore::<TestingSlotClock,M>::new(
++        validators,db,genesis,spec.clone(),None,slot_clock_at(1),&Config::default(),runtime.task_executor.clone()));
++    for (id, _, i, _) in &duties { store.set_validator_index(id, *i); }
++    assert_eq!(store.start_izar_leaf_counters(Some(17)).unwrap().not_started,0);
++    let data = AttestationData {
++        slot:Slot::new(1),beacon_block_root:root,
++        target:Checkpoint{ root,epoch:M::genesis_epoch() },..Default::default()
++    };
++    let domain = spec.get_domain(M::genesis_epoch(),Domain::BeaconAttester,
++        &spec.fork_at_epoch(M::genesis_epoch()),genesis);
++    let signing_root = data.signing_root(domain);
++    let mut csv = String::from("index,committee,vc_ns,sign_ns,db_ns,self_verify_ns,gpu_ns,hashes,submissions,pk,root,signature,leaf\n");
++    let hex = |bytes:&[u8]| bytes.iter().map(|v|format!("{v:02x}")).collect::<String>();
++    for (id,pk,index,committee) in duties {
++        let inputs=vec![AttestationToSign{pubkey:id,attester_index:index,committee_index:committee,data:data.clone()}];
++        let start=std::time::Instant::now();
++        let signed:Vec<SingleAttestationIzar>=store.sign_izar_attestations(inputs).map(|batch|batch.unwrap()).concat().await;
++        let vc_ns=start.elapsed().as_nanos();
++        assert_eq!(signed.len(),1);
++        let vote=&signed[0];
++        let sample=xmss::orb_take_sample().unwrap();
++        assert_eq!((vote.attester_index,vote.committee_index,vote.signature.leaf_index()),(index,committee,17));
++        assert_eq!(vote.data,data);
++        assert!(xmss_verify(&pk, signing_root,&vote.signature));
++        if backend=="gpu" {
++            assert!(sample.gpu_ns>0 && sample.submissions>0 && sample.bundled && sample.leaf_count==1024);
++        } else {assert_eq!((sample.gpu_ns,sample.submissions),(0,0));}
++        let db_ns=super::izar::orb_db_ns();
++        let self_ns=PqSigner::orb_self_verify_ns();
++        assert!(db_ns>0 && self_ns>0);
++        writeln!(csv,"{index},{committee},{vc_ns},{},{db_ns},{self_ns},{},{},{},{},{},{},17",
++            sample.sign_ns, sample.gpu_ns,sample.hashes,sample.submissions,
++            hex(pk.as_bytes()),hex(signing_root.as_slice()),hex(vote.signature.as_bytes())).unwrap();
++    }
++    std::fs::write(std::env::var_os("ORB_BENCH_CSV").unwrap(),csv).unwrap();
++    println!("ORB_SLOT backend={backend} votes=256");
++}
+diff --git a/validator_client/signing_method/src/pq.rs b/validator_client/signing_method/src/pq.rs
+index 6d36424..9b18073 100644
+--- a/validator_client/signing_method/src/pq.rs
++++ b/validator_client/signing_method/src/pq.rs
+@@ -389,12 +389,19 @@ impl PqSigner {
+     ) -> Result<XmssSignature, Error> {
+         let signature =
+             xmss_sign(self.xmss_key()?, signing_root, leaf_index).map_err(Error::Xmss)?;
++        let orb_verify_timer = std::time::Instant::now();
+         if !types::xmss_verify(&self.xmss_public_key(), signing_root, &signature) {
+             return Err(Error::InvalidPqXmssCache);
+         }
++        ORB_VERIFY_NS.store(orb_verify_timer.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+         Ok(signature)
+     }
+ 
++    #[doc(hidden)]
++    pub fn orb_self_verify_ns() -> u64 {
++        ORB_VERIFY_NS.swap(0, std::sync::atomic::Ordering::Relaxed)
++    }
++
+     /// Whether the VRF tree is derived, so that [`Self::vrf_root`] and [`Self::vrf_proof`] do
+     /// not block.
+     pub fn is_vrf_tree_expanded(&self) -> bool {
+@@ -503,7 +510,7 @@ mod tests {
+ 
+     fn identity(path: Option<&str>) -> PqValidatorIdentity {
+         PqValidatorIdentity::new(
+-            XmssPublicKey::from([0xab; 40]),
++            XmssPublicKey::from([0xab; 32]),
+             path.map(|path| path.parse().unwrap()),
+         )
+     }
+@@ -518,8 +525,8 @@ mod tests {
+     #[test]
+     fn deposit_pubkey_is_the_deposit_encoding_of_the_key() {
+         let deposit_pubkey = identity(None).deposit_pubkey();
+-        assert_eq!(deposit_pubkey.as_serialized()[..8], [0; 8]);
+-        assert_eq!(deposit_pubkey.as_serialized()[8..], [0xab; 40]);
++        assert_eq!(deposit_pubkey.as_serialized()[..16], [0; 16]);
++        assert_eq!(deposit_pubkey.as_serialized()[16..], [0xab; 32]);
+         assert_eq!(
+             types::deposit_xmss_pubkey(&deposit_pubkey),
+             Some(identity(None).xmss_public_key())
+@@ -551,11 +558,11 @@ mod tests {
+     fn derived_public_key_must_match() {
+         let identity = identity(None);
+         assert_eq!(
+-            identity.check_derived_public_key(XmssPublicKey::from([0xab; 40])),
++            identity.check_derived_public_key(XmssPublicKey::from([0xab; 32])),
+             Ok(())
+         );
+         assert!(matches!(
+-            identity.check_derived_public_key(XmssPublicKey::from([0xac; 40])),
++            identity.check_derived_public_key(XmssPublicKey::from([0xac; 32])),
+             Err(PqIdentityError::PublicKeyMismatch { .. })
+         ));
+     }
+@@ -754,3 +761,5 @@ mod tests {
+         assert!(different.load_registered_vrf_cache(&vrf_bytes).is_err());
+     }
+ }
++
++static ORB_VERIFY_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+diff --git a/validator_client/slashing_protection/src/parallel_tests.rs b/validator_client/slashing_protection/src/parallel_tests.rs
+index 791c604..03def39 100644
+--- a/validator_client/slashing_protection/src/parallel_tests.rs
++++ b/validator_client/slashing_protection/src/parallel_tests.rs
+@@ -15,7 +15,7 @@ fn xmss_leaf_counter_survives_races_and_restarts() {
+     let path = dir.path().join("slashing_protection.sqlite");
+     let db = SlashingDatabase::create(&path).unwrap();
+     let pubkey = pubkey(0);
+-    let xmss_key = XmssPublicKey::from([7; 40]);
++    let xmss_key = XmssPublicKey::from([7; 32]);
+     let leaves = 1..=u32::MAX;
+     db.register_validator(pubkey).unwrap();
+     db.with_transaction(|txn| db.start_xmss_leaf_counter(txn, &xmss_key, 1))
+diff --git a/validator_client/slashing_protection/src/slashing_database.rs b/validator_client/slashing_protection/src/slashing_database.rs
+index 84df26a..f2215fa 100644
+--- a/validator_client/slashing_protection/src/slashing_database.rs
++++ b/validator_client/slashing_protection/src/slashing_database.rs
+@@ -160,7 +160,7 @@ impl SlashingDatabase {
+         // leaf independently so losing a trailing reservation cannot roll the counter back.
+         txn.execute(
+             "CREATE TABLE IF NOT EXISTS signed_leaves (
+-                xmss_public_key BLOB NOT NULL CHECK(length(xmss_public_key) = 40),
++                xmss_public_key BLOB NOT NULL CHECK(length(xmss_public_key) = 32),
+                 leaf_index INTEGER NOT NULL,
+                 signing_root BLOB NOT NULL CHECK(length(signing_root) = 32),
+                 validator_id INTEGER NOT NULL REFERENCES validators(id),
+@@ -178,7 +178,7 @@ impl SlashingDatabase {
+         // counter may hand out. See `Self::start_xmss_leaf_counter`.
+         txn.execute(
+             "CREATE TABLE IF NOT EXISTS xmss_leaf_counters (
+-                xmss_public_key BLOB PRIMARY KEY CHECK(length(xmss_public_key) = 40),
++                xmss_public_key BLOB PRIMARY KEY CHECK(length(xmss_public_key) = 32),
+                 first_leaf INTEGER NOT NULL
+             )",
+             params![],
+@@ -1577,7 +1577,7 @@ mod tests {
+         assert!(table_exists(&db));
+ 
+         let validator = PublicKeyBytes::empty();
+-        let xmss_key = XmssPublicKey::from([1; 40]);
++        let xmss_key = XmssPublicKey::from([1; 32]);
+         db.register_validator(validator).unwrap();
+         let next_leaf = |db: &SlashingDatabase, signing_root| {
+             db.with_transaction(|txn| {
+diff --git a/validator_client/slashing_protection/src/xmss_leaf_tests.rs b/validator_client/slashing_protection/src/xmss_leaf_tests.rs
+index 0f414db..2431523 100644
+--- a/validator_client/slashing_protection/src/xmss_leaf_tests.rs
++++ b/validator_client/slashing_protection/src/xmss_leaf_tests.rs
+@@ -12,7 +12,7 @@ use types::{Slot, XmssPublicKey};
+ const LEAVES: RangeInclusive<u32> = 1..=(1 << 15) - 1;
+ 
+ fn xmss_key(byte: u8) -> XmssPublicKey {
+-    XmssPublicKey::from([byte; 40])
++    XmssPublicKey::from([byte; 32])
+ }
+ 
+ fn root(byte: u8) -> Hash256 {

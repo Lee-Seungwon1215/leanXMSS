@@ -1,0 +1,2 @@
+# Preserve the exact inputs checked in sources.json and git apply context lines.
+patches/*.patch -text whitespace=-blank-at-eol

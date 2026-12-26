@@ -1,0 +1,27 @@
+{
+  "command": [
+    "./bin/xmss25",
+    "orb_replay::verify_vc_batch",
+    "--ignored",
+    "--exact",
+    "--nocapture",
+    "--test-threads=1"
+  ],
+  "environment": {
+    "ORB_REPLAY_INPUT": "./data/slot25/parallel/votes.csv",
+    "ORB_REPLAY_OUTPUT": "./data/slot25/parallel/raw.csv",
+    "ORB_REPLAY_SLOT": "1",
+    "ORB_REPLAY_PAIRS": "80",
+    "ORB_REPLAY_WARM": "8"
+  },
+  "source": "./data/slot25/votes.csv",
+  "source_sha256": "246a58551af15df65a29cb9b2c9a515b0ce2cde169eebcd15149a2b7787a2a9d",
+  "corpus_sha256": "50e3914f840285f43919b4f764114a33493b264190add21a6c8cad1ef98ff422",
+  "version": "0.25",
+  "signing_root": "b5698be0fddc6536c1c272739ada9018b73537da8e183caef38b8042eb4e702d",
+  "keys": 256,
+  "leaf": 17,
+  "backend": "Sorted,64,256,Fused,64",
+  "isolated_threads": true,
+  "schedule": "ABBA"
+}

@@ -1,0 +1,1 @@
+{"official_cpu_version": "0.25.0", "kat_passed": true, "vc_verified": {"cpu": 416, "gpu": 416}, "unique_keys": 4, "wrong_message_rejected": 832, "byte_identical_pairs": 416, "unique_inputs_resigned": 416}

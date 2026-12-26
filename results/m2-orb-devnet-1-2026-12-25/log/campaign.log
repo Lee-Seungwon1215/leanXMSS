@@ -1,0 +1,174 @@
+Fri Dec 25 14:04:50 UTC 2026
+Starting 00-cpu.csv
+Starting 00-gpu.csv
+Starting 01-gpu.csv
+Starting 01-cpu.csv
+Starting 02-cpu.csv
+Starting 02-gpu.csv
+Starting 03-gpu.csv
+Starting 03-cpu.csv
+0.25 vc n=384 CPU p50/p95 29.05804/46.27492 ms, GPU run 3.54238/5.98358 ms, ratio of p50 8.203
+0.25 db n=384 CPU p50/p95 0.38117/0.49925 ms, GPU run 0.24244/0.34442 ms, ratio of p50 1.572
+0.25 sign n=384 CPU p50/p95 28.68858/45.82633 ms, GPU run 3.20433/5.68850 ms, ratio of p50 8.953
+0.25 self_verify n=384 CPU p50/p95 0.02033/0.02225 ms, GPU run 0.01983/0.03017 ms, ratio of p50 1.025
+0.25 recheck n=384 CPU p50/p95 0.02558/0.02637 ms, GPU run 0.02063/0.03104 ms, ratio of p50 1.240
+All paired public keys, roots, assigned leaf numbers and signatures match.
+0.25 batch=1 pairs=80 CPU p50/p95 0.025854/0.112250 ms, GPU p50/p95 0.737291/0.875250 ms, speedup 0.0351x
+0.25 batch=256 pairs=80 CPU p50/p95 4.696605/4.776542 ms, GPU p50/p95 1.567959/1.771125 ms, speedup 2.9954x
+data/pair/25/01-1-cpu.log
+data/pair/25/01-2-gpu.log
+data/pair/25/02-1-gpu.log
+data/pair/25/02-2-cpu.log
+[{"version": "25", "metric": "sign_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 31678.208, "gpu_median_us": 5152.979, "cpu_over_gpu": 6.147552, "reduction_pct": 83.7334}, {"version": "25", "metric": "vc_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 32143.5415, "gpu_median_us": 5494.1665, "cpu_over_gpu": 5.850486, "reduction_pct": 82.9074}, {"version": "25", "metric": "vc_ipc_local_check_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 32349.5835, "gpu_median_us": 5662.021, "cpu_over_gpu": 5.713434, "reduction_pct": 82.4974}, {"version": "25", "metric": "verify_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 32.125, "gpu_median_us": 967.875, "cpu_over_gpu": 0.033191, "reduction_pct": -2912.8405}, {"version": "25", "metric": "verify_to_pool_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 35.916, "gpu_median_us": 984.021, "cpu_over_gpu": 0.036499, "reduction_pct": -2639.7845}, {"version": "25", "metric": "sign_to_ack_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 32644.271, "gpu_median_us": 6668.271, "cpu_over_gpu": 4.895463, "reduction_pct": 79.5729}]
+Fri Dec 25 14:05:35 UTC 2026
+Starting 00-cpu.csv
+Starting 00-gpu.csv
+Starting 01-gpu.csv
+Starting 01-cpu.csv
+Starting 02-cpu.csv
+Starting 02-gpu.csv
+Starting 03-gpu.csv
+Starting 03-cpu.csv
+0.22 vc n=384 CPU p50/p95 26.38365/49.07113 ms, GPU run 3.64262/7.18363 ms, ratio of p50 7.243
+0.22 db n=384 CPU p50/p95 0.35706/0.50608 ms, GPU run 0.22458/0.27875 ms, ratio of p50 1.590
+0.22 sign n=384 CPU p50/p95 25.93006/48.70004 ms, GPU run 3.38415/6.90054 ms, ratio of p50 7.662
+0.22 self_verify n=384 CPU p50/p95 0.01633/0.02017 ms, GPU run 0.01625/0.01704 ms, ratio of p50 1.005
+0.22 recheck n=384 CPU p50/p95 0.02096/0.02542 ms, GPU run 0.01696/0.01842 ms, ratio of p50 1.236
+All paired public keys, roots, assigned leaf numbers and signatures match.
+0.22 batch=1 pairs=80 CPU p50/p95 0.020771/0.092250 ms, GPU p50/p95 0.671875/0.975750 ms, speedup 0.0309x
+0.22 batch=256 pairs=80 CPU p50/p95 3.861771/3.937541 ms, GPU p50/p95 1.391354/1.588833 ms, speedup 2.7755x
+data/pair/22/01-1-cpu.log
+data/pair/22/01-2-gpu.log
+data/pair/22/02-1-gpu.log
+data/pair/22/02-2-cpu.log
+[{"version": "22", "metric": "sign_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 30598.208, "gpu_median_us": 4022.7295, "cpu_over_gpu": 7.60633, "reduction_pct": 86.8531}, {"version": "22", "metric": "vc_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 31065.354, "gpu_median_us": 4433.479, "cpu_over_gpu": 7.006992, "reduction_pct": 85.7285}, {"version": "22", "metric": "vc_ipc_local_check_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 31218.187, "gpu_median_us": 4573.271, "cpu_over_gpu": 6.826227, "reduction_pct": 85.3506}, {"version": "22", "metric": "verify_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 27.9585, "gpu_median_us": 652.896, "cpu_over_gpu": 0.042822, "reduction_pct": -2235.2326}, {"version": "22", "metric": "verify_to_pool_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 31.3545, "gpu_median_us": 664.437, "cpu_over_gpu": 0.04719, "reduction_pct": -2019.1121}, {"version": "22", "metric": "sign_to_ack_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 31434.312, "gpu_median_us": 5371.5625, "cpu_over_gpu": 5.851987, "reduction_pct": 82.9118}]
+Fri Dec 25 14:06:19 UTC 2026
+Starting 00-cpu.csv
+Starting 00-gpu.csv
+Starting 01-gpu.csv
+Starting 01-cpu.csv
+Starting 02-cpu.csv
+Starting 02-gpu.csv
+Starting 03-gpu.csv
+Starting 03-cpu.csv
+0.23 vc n=384 CPU p50/p95 27.63931/47.13196 ms, GPU run 3.46190/6.14879 ms, ratio of p50 7.984
+0.23 db n=384 CPU p50/p95 0.34935/0.44429 ms, GPU run 0.23373/0.27300 ms, ratio of p50 1.495
+0.23 sign n=384 CPU p50/p95 27.25465/46.71958 ms, GPU run 3.18479/5.91292 ms, ratio of p50 8.558
+0.23 self_verify n=384 CPU p50/p95 0.01771/0.02008 ms, GPU run 0.01771/0.01829 ms, ratio of p50 1.000
+0.23 recheck n=384 CPU p50/p95 0.02275/0.02400 ms, GPU run 0.01846/0.02158 ms, ratio of p50 1.232
+All paired public keys, roots, assigned leaf numbers and signatures match.
+0.23 batch=1 pairs=80 CPU p50/p95 0.021229/0.101625 ms, GPU p50/p95 0.764521/1.132208 ms, speedup 0.0278x
+0.23 batch=256 pairs=80 CPU p50/p95 4.301979/4.379208 ms, GPU p50/p95 1.612208/1.919750 ms, speedup 2.6684x
+data/pair/23/01-1-cpu.log
+data/pair/23/01-2-gpu.log
+data/pair/23/02-1-gpu.log
+data/pair/23/02-2-cpu.log
+[{"version": "23", "metric": "sign_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 24943.2295, "gpu_median_us": 4078.146, "cpu_over_gpu": 6.116316, "reduction_pct": 83.6503}, {"version": "23", "metric": "vc_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 25361.958, "gpu_median_us": 5050.9375, "cpu_over_gpu": 5.021238, "reduction_pct": 80.0846}, {"version": "23", "metric": "vc_ipc_local_check_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 25538.333, "gpu_median_us": 5198.417, "cpu_over_gpu": 4.912713, "reduction_pct": 79.6447}, {"version": "23", "metric": "verify_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 31.292, "gpu_median_us": 888.9165, "cpu_over_gpu": 0.035202, "reduction_pct": -2740.7149}, {"version": "23", "metric": "verify_to_pool_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 40.5415, "gpu_median_us": 906.6665, "cpu_over_gpu": 0.044715, "reduction_pct": -2136.3911}, {"version": "23", "metric": "sign_to_ack_ns", "pairs": 8, "gpu_arm_rx": "gpu", "cpu_median_us": 25856.104, "gpu_median_us": 6232.3545, "cpu_over_gpu": 4.14869, "reduction_pct": 75.896}]
+Fri Dec 25 14:07:04 UTC 2026
+ORB_SCALE validators=16000 core=7168 orbit=1024 slot=1 committees=2 duties=256 genesis=0xb61eb278a8baecb22a42c665fe0f608481a0bd2fc3bb26aa6cba831f45b308a7 root=0x526d3b189a0a182665d1f7c7096f1eb3edacfba31e098052a8810b311ca97e69 stake_eth=31379840 assigned_core=224 assigned_orbit=32 actual_keys=256
+./data/slot23/00-cpu.csv
+./data/slot23/01-gpu.csv
+./data/slot23/02-gpu.csv
+./data/slot23/03-cpu.csv
+{'version': '23', 'metric': 'vc_ns', 'n': 512, 'cpu_p50_ms': 28.657271, 'cpu_p95_ms': 53.693042, 'cpu_max_ms': 72.084416, 'gpu_p50_ms': 3.6177085, 'gpu_p95_ms': 7.169209, 'gpu_max_ms': 22.75, 'ratio': 7.921387530255686}
+{'version': '23', 'metric': 'sign_ns', 'n': 512, 'cpu_p50_ms': 28.235854, 'cpu_p95_ms': 53.263208, 'cpu_max_ms': 71.673417, 'gpu_p50_ms': 3.315833, 'gpu_p95_ms': 6.854084, 'gpu_max_ms': 9.366, 'ratio': 8.515463233522315}
+{'version': '23', 'metric': 'db_ns', 'n': 512, 'cpu_p50_ms': 0.41493749999999996, 'cpu_p95_ms': 0.606542, 'cpu_max_ms': 4.095917, 'gpu_p50_ms': 0.268729, 'gpu_p95_ms': 0.331625, 'gpu_max_ms': 0.582417, 'ratio': 1.544074141607344}
+{'version': '23', 'metric': 'self_verify_ns', 'n': 512, 'cpu_p50_ms': 0.017458, 'cpu_p95_ms': 0.019, 'cpu_max_ms': 0.046417, 'gpu_p50_ms': 0.017667, 'gpu_p95_ms': 0.018291, 'gpu_max_ms': 0.030291, 'ratio': 0.9881700345276506}
+0.23 batch=1 pairs=80 CPU p50/p95 0.021896/0.079833 ms, GPU p50/p95 1.039562/1.184125 ms, speedup 0.0211x
+0.23 batch=256 pairs=80 CPU p50/p95 4.299771/4.376083 ms, GPU p50/p95 1.592146/1.866417 ms, speedup 2.7006x
+0.23 batch=1 pairs=80 CPU p50/p95 0.023645/0.102208 ms, GPU p50/p95 0.764583/1.150375 ms, speedup 0.0309x
+0.23 batch=256 pairs=80 CPU p50/p95 0.924376/1.055292 ms, GPU p50/p95 1.097063/1.268584 ms, speedup 0.8426x
+test orb_replay::verify_vc_batch ... ORB_RAYON threads=8
+Fri Dec 25 14:07:45 UTC 2026
+ORB_SCALE validators=16000 core=7168 orbit=1024 slot=1 committees=2 duties=256 genesis=0x7b5ad5c48a72d28addc03deb9c37aa65b58919f69700bdd22b98e6c79ea9464b root=0x503047cb1f92d784725495785749fdf419d7a4665aacb8bf5518cd63d16859e9 stake_eth=31379840 assigned_core=224 assigned_orbit=32 actual_keys=256
+./data/slot22/00-cpu.csv
+./data/slot22/01-gpu.csv
+./data/slot22/02-gpu.csv
+./data/slot22/03-cpu.csv
+{'version': '22', 'metric': 'vc_ns', 'n': 512, 'cpu_p50_ms': 26.762875, 'cpu_p95_ms': 51.67125, 'cpu_max_ms': 106.083958, 'gpu_p50_ms': 3.8378955, 'gpu_p95_ms': 8.158042, 'gpu_max_ms': 20.657083, 'ratio': 6.973320404372657}
+{'version': '22', 'metric': 'sign_ns', 'n': 512, 'cpu_p50_ms': 26.320208, 'cpu_p95_ms': 51.231791, 'cpu_max_ms': 105.613875, 'gpu_p50_ms': 3.5453125, 'gpu_p95_ms': 7.733834, 'gpu_max_ms': 16.365334, 'ratio': 7.423945843984134}
+{'version': '22', 'metric': 'db_ns', 'n': 512, 'cpu_p50_ms': 0.4109165, 'cpu_p95_ms': 0.54325, 'cpu_max_ms': 2.609042, 'gpu_p50_ms': 0.25633300000000003, 'gpu_p95_ms': 0.321708, 'gpu_max_ms': 0.57175, 'ratio': 1.6030573511799104}
+{'version': '22', 'metric': 'self_verify_ns', 'n': 512, 'cpu_p50_ms': 0.016625, 'cpu_p95_ms': 0.018792, 'cpu_max_ms': 0.032833, 'gpu_p50_ms': 0.016208, 'gpu_p95_ms': 0.017083, 'gpu_max_ms': 0.025333, 'ratio': 1.025728035538006}
+0.22 batch=1 pairs=80 CPU p50/p95 0.021187/0.079375 ms, GPU p50/p95 0.905250/1.008709 ms, speedup 0.0234x
+0.22 batch=256 pairs=80 CPU p50/p95 3.872896/3.952958 ms, GPU p50/p95 1.385854/1.531542 ms, speedup 2.7946x
+0.22 batch=1 pairs=80 CPU p50/p95 0.026770/0.093416 ms, GPU p50/p95 0.677646/0.975834 ms, speedup 0.0395x
+0.22 batch=256 pairs=80 CPU p50/p95 0.851105/0.929417 ms, GPU p50/p95 0.941854/1.156125 ms, speedup 0.9036x
+test orb_replay::verify_vc_batch ... ORB_RAYON threads=8
+Fri Dec 25 14:08:23 UTC 2026
+ORB_SCALE validators=16000 core=7168 orbit=1024 slot=1 committees=2 duties=256 genesis=0x51d7155f2d15a6ac3e73ee470204895e90338e2a7d933a122a9059b358cc8591 root=0xd8d03851f997636172451ce18aa693ebfaaad181fe06a34bfc73c2ff7948ed10 stake_eth=31379840 assigned_core=224 assigned_orbit=32 actual_keys=256
+./data/slot25/00-cpu.csv
+./data/slot25/01-gpu.csv
+./data/slot25/02-gpu.csv
+./data/slot25/03-cpu.csv
+{'version': '25', 'metric': 'vc_ns', 'n': 512, 'cpu_p50_ms': 29.274667, 'cpu_p95_ms': 47.198709, 'cpu_max_ms': 97.289541, 'gpu_p50_ms': 3.5017495, 'gpu_p95_ms': 6.258542, 'gpu_max_ms': 20.766334, 'ratio': 8.360011759836048}
+{'version': '25', 'metric': 'sign_ns', 'n': 512, 'cpu_p50_ms': 28.764375, 'cpu_p95_ms': 46.751583, 'cpu_max_ms': 96.835208, 'gpu_p50_ms': 3.158875, 'gpu_p95_ms': 5.863875, 'gpu_max_ms': 13.110542, 'ratio': 9.10589212931819}
+{'version': '25', 'metric': 'db_ns', 'n': 512, 'cpu_p50_ms': 0.4031255, 'cpu_p95_ms': 0.533208, 'cpu_max_ms': 1.046, 'gpu_p50_ms': 0.268958, 'gpu_p95_ms': 0.337375, 'gpu_max_ms': 0.496792, 'ratio': 1.4988418266048977}
+{'version': '25', 'metric': 'self_verify_ns', 'n': 512, 'cpu_p50_ms': 0.0205205, 'cpu_p95_ms': 0.023667, 'cpu_max_ms': 0.043042, 'gpu_p50_ms': 0.019792, 'gpu_p95_ms': 0.0205, 'gpu_max_ms': 0.025583, 'ratio': 1.0368078011317705}
+0.25 batch=1 pairs=80 CPU p50/p95 0.024479/0.108625 ms, GPU p50/p95 0.766375/0.972625 ms, speedup 0.0319x
+0.25 batch=256 pairs=80 CPU p50/p95 4.690792/4.772917 ms, GPU p50/p95 1.533875/1.776125 ms, speedup 3.0581x
+0.25 batch=1 pairs=80 CPU p50/p95 0.025937/0.110292 ms, GPU p50/p95 0.731021/1.047583 ms, speedup 0.0355x
+0.25 batch=256 pairs=80 CPU p50/p95 1.018875/1.125625 ms, GPU p50/p95 1.118688/1.267125 ms, speedup 0.9108x
+test orb_replay::verify_vc_batch ... ORB_RAYON threads=8
+Fri Dec 25 14:09:08 UTC 2026
+{
+  "22": {
+    "version": "22",
+    "validators": "16000",
+    "core": "7168",
+    "orbit": "1024",
+    "slot": "1",
+    "committees": "2",
+    "duties": "256",
+    "genesis": "0x7b5ad5c48a72d28addc03deb9c37aa65b58919f69700bdd22b98e6c79ea9464b",
+    "root": "0x503047cb1f92d784725495785749fdf419d7a4665aacb8bf5518cd63d16859e9",
+    "stake_eth": "31379840",
+    "assigned_core": "224",
+    "assigned_orbit": "32",
+    "actual_keys": "256",
+    "tiers": {
+      "medium": 96,
+      "small": 82,
+      "big": 78
+    }
+  },
+  "23": {
+    "version": "23",
+    "validators": "16000",
+    "core": "7168",
+    "orbit": "1024",
+    "slot": "1",
+    "committees": "2",
+    "duties": "256",
+    "genesis": "0xb61eb278a8baecb22a42c665fe0f608481a0bd2fc3bb26aa6cba831f45b308a7",
+    "root": "0x526d3b189a0a182665d1f7c7096f1eb3edacfba31e098052a8810b311ca97e69",
+    "stake_eth": "31379840",
+    "assigned_core": "224",
+    "assigned_orbit": "32",
+    "actual_keys": "256",
+    "tiers": {
+      "medium": 96,
+      "small": 82,
+      "big": 78
+    }
+  },
+  "25": {
+    "version": "25",
+    "validators": "16000",
+    "core": "7168",
+    "orbit": "1024",
+    "slot": "1",
+    "committees": "2",
+    "duties": "256",
+    "genesis": "0x51d7155f2d15a6ac3e73ee470204895e90338e2a7d933a122a9059b358cc8591",
+    "root": "0xd8d03851f997636172451ce18aa693ebfaaad181fe06a34bfc73c2ff7948ed10",
+    "stake_eth": "31379840",
+    "assigned_core": "224",
+    "assigned_orbit": "32",
+    "actual_keys": "256",
+    "tiers": {
+      "medium": 96,
+      "small": 82,
+      "big": 78
+    }
+  }
+}

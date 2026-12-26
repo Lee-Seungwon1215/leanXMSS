@@ -1,0 +1,30 @@
+
+running 1 test
+test block_production::izar::tests::orb_pair ... 
+running 1 test
+test block_production::izar::tests::orb_pair ... ORB_PEER sender=false transport=gossipsub topic=/eth2/a37696c4/beacon_attestation_0/ssz_snappy peer=12D3KooWQVyhhZs5fNPxdhQ3ZDCi61iTFuvt2SRTxWhvySfiUyMb
+ORB_GENESIS mock_el=true transport=gossipsub validators=32 core=16 orbit=16 head=0xfd3e01b322d11070f2de2f587ee26a84bcc9d56fa52dcb21a81d88bb84316a21 duties=4
+ORB_PEER sender=true transport=gossipsub topic=/eth2/a37696c4/beacon_attestation_0/ssz_snappy peer=12D3KooWNoYNPXLP1RUEyLxwRGK8qCvkCYPS7qHbi8wc3CmJ4EVc
+ORB_VC index=23 vc_ns=75392292 sign_ns=74975000 db_ns=296917 gpu_ns=0 submits=0 bundled=false
+ORB_RX sig=1556 attester=23 verify_ns=75375 verify_to_pool_ns=90584 duplicate_rejected=true vote_root=0x3785d52bd08ddf99887f17d2b351f53484df25396519ef2201a5d1347e193336 rx_gpu_ns=0
+ORB_TX sig=1556 attester=23 leaf=17 ssz_bytes=1700 vc_ipc_local_check_ns=75560458 sign_to_ack_ns=75923500 vote_root=0x3785d52bd08ddf99887f17d2b351f53484df25396519ef2201a5d1347e193336
+ORB_VC index=3 vc_ns=31297334 sign_ns=30732583 db_ns=514000 gpu_ns=0 submits=0 bundled=false
+ORB_RX sig=1556 attester=3 verify_ns=32917 verify_to_pool_ns=36542 duplicate_rejected=true vote_root=0x3e0a4982d9c68a1360931aacc4c8a74b2b1a66cc46d2b2e6d0d89e77203609d8 rx_gpu_ns=0
+ORB_TX sig=1556 attester=3 leaf=17 ssz_bytes=1700 vc_ipc_local_check_ns=31442375 sign_to_ack_ns=31656042 vote_root=0x3e0a4982d9c68a1360931aacc4c8a74b2b1a66cc46d2b2e6d0d89e77203609d8
+ORB_VC index=13 vc_ns=21101375 sign_ns=20802708 db_ns=256875 gpu_ns=0 submits=0 bundled=false
+ORB_RX sig=1556 attester=13 verify_ns=22750 verify_to_pool_ns=24958 duplicate_rejected=true vote_root=0x881989dda5dee7846e62ea8179a5efababc8b6601587166c4f2c22923a7d8119 rx_gpu_ns=0
+ORB_TX sig=1556 attester=13 leaf=17 ssz_bytes=1700 vc_ipc_local_check_ns=21247583 sign_to_ack_ns=21460333 vote_root=0x881989dda5dee7846e62ea8179a5efababc8b6601587166c4f2c22923a7d8119
+ORB_VC index=30 vc_ns=30626000 sign_ns=30309917 db_ns=273292 gpu_ns=0 submits=0 bundled=false
+ORB_RX sig=1556 attester=30 verify_ns=28459 verify_to_pool_ns=31334 duplicate_rejected=true vote_root=0xa68221260b57d2beb6fa817eab089550d522c6d98960d5caa1f59c7634788df3 rx_gpu_ns=0
+ORB_TX sig=1556 attester=30 leaf=17 ssz_bytes=1700 vc_ipc_local_check_ns=30774750 sign_to_ack_ns=30991209 vote_root=0xa68221260b57d2beb6fa817eab089550d522c6d98960d5caa1f59c7634788df3
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 372 filtered out; finished in 3.27s
+
+ORB_BLOCK slot=1 root=0xd7e74082af41e4f46048cc2856c0e91eabfc8a1c73a26b37628f0fe599dbe290 signatures_included_total=0
+ORB_BLOCK slot=2 root=0x965e51d004d9efcd237cd3f36726a9c5756545cd9d93b7eda4e24c500c4dc0d5 signatures_included_total=4
+ORB_RESULT sig=1556 received=4 imported=2 included=4 mock_el=true
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 372 filtered out; finished in 6.62s
+

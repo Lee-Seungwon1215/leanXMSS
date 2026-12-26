@@ -1,0 +1,14 @@
+{
+  "validators": "16000",
+  "core": "7168",
+  "orbit": "1024",
+  "slot": "1",
+  "committees": "2",
+  "duties": "256",
+  "genesis": "0xb61eb278a8baecb22a42c665fe0f608481a0bd2fc3bb26aa6cba831f45b308a7",
+  "root": "0x526d3b189a0a182665d1f7c7096f1eb3edacfba31e098052a8810b311ca97e69",
+  "stake_eth": "31379840",
+  "assigned_core": "224",
+  "assigned_orbit": "32",
+  "actual_keys": "256"
+}

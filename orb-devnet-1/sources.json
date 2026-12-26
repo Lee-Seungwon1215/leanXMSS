@@ -1,0 +1,166 @@
+{
+  "leanVM_0.22.0": {
+    "head": "9d84a9bf3f07f812c6ad7b7126787defa8db61f4",
+    "sha256": {
+      "Cargo.toml": "305e1bcd6acf294ced32515eb32517e457b741e8f379c13020bb6bb58fed329d",
+      "crates/keccak256/Cargo.toml": "75f030df657c3fec63595fae2c0f3a4a182e304c8ef565ec9b529d020e863382",
+      "crates/keccak256/src/lanes.rs": "dcc5fec0f83bf7c975315afd7436289f302d9533a9a18ac4395599062c97448f",
+      "crates/keccak256/src/lib.rs": "bba7cb47e044a2b12e72ad6a4df4ad21772950681a99e918f17ecc83c4a4b7df",
+      "crates/keccak256/src/positions.rs": "c62cae6617b2996d4f8ed0c51ed36d948d6890cec4ed63e3c2b01075d26cde57",
+      "crates/keccak256/src/single_avx512.rs": "d3a2f33c7b8b47c195c49556c024f4b31b4c8e29a85b637d975ca66e3eb0185f",
+      "crates/lean_xmss/Cargo.toml": "a1976c4d0fdfe33058e99f902a1fbdc239ccdb9ad414965ada113aff9b8e6ba8",
+      "crates/lean_xmss/src/hash.rs": "1239a1b1f778da39bad77910b225378088b621f8b4e06578c3e90dcc7aad15b8",
+      "crates/lean_xmss/src/lib.rs": "2c32a5eb258cea32f607e3c78baa0f8e92203aee8185058720b59c2115a6837d",
+      "crates/lean_xmss/src/scheme.rs": "a7467eed0eeb05170de3d2f5cc86c025e9711ebd6c2df0201e8f9f5624f26c3a",
+      "crates/lean_xmss/src/tree.rs": "af8a612f375b51dd69ac20bda0bd5463e701a7c3201f4dcb7266548a1ff6a236",
+      "crates/lean_xmss/src/wots.rs": "dad1d4fcafa48df9e686bb2d787ef185a153f7c56dac0880aece55a1b4139d24",
+      "crates/lean_xmss/tests/lean_xmss/known_answer.hex": "5539b526301db413d178732c7d75a58a33f27bba810365c5fa8bff416a8cfe41"
+    }
+  },
+  "leanVM_0.22.0_opt": {
+    "head": "9d84a9bf3f07f812c6ad7b7126787defa8db61f4",
+    "sha256": {
+      "Cargo.toml": "3addb4e4501efa6702f7352b73c8bcc8c49edac3d7a24d65f266d7e62f3c0b68",
+      "crates/keccak256/Cargo.toml": "75f030df657c3fec63595fae2c0f3a4a182e304c8ef565ec9b529d020e863382",
+      "crates/keccak256/src/lanes.rs": "dcc5fec0f83bf7c975315afd7436289f302d9533a9a18ac4395599062c97448f",
+      "crates/keccak256/src/lib.rs": "bba7cb47e044a2b12e72ad6a4df4ad21772950681a99e918f17ecc83c4a4b7df",
+      "crates/keccak256/src/positions.rs": "c62cae6617b2996d4f8ed0c51ed36d948d6890cec4ed63e3c2b01075d26cde57",
+      "crates/keccak256/src/single_avx512.rs": "d3a2f33c7b8b47c195c49556c024f4b31b4c8e29a85b637d975ca66e3eb0185f",
+      "crates/lean_xmss/Cargo.toml": "59be1e4185374446dc9f1091f04148660e2aebd3a0c49debe1eb7b873926f103",
+      "crates/lean_xmss/src/hash.rs": "1239a1b1f778da39bad77910b225378088b621f8b4e06578c3e90dcc7aad15b8",
+      "crates/lean_xmss/src/lib.rs": "d140c049ee9f33c770a9bfc4e481afe6488a500af42e0c6c7cd83418eb406d64",
+      "crates/lean_xmss/src/metal_chains/batch_tests.rs": "a5cdd27c37c256573c2544427b07ab970d1f1ba5f062ae2f14ad69cbf5eecba4",
+      "crates/lean_xmss/src/metal_chains/chains.metal": "e89c0805ebfdee1b84b91ff780e4b89a42ebcbddee81392ab5113f4d3ea3042a",
+      "crates/lean_xmss/src/metal_chains/post.metal": "0096cd58cc0e66ffd08050bb2a54c48e53dac5d5a68b401077c18edd8eade1a1",
+      "crates/lean_xmss/src/metal_chains/post.rs": "b92fcc200f0134b93953a2672650cdae7458e794ab9473ab5ef063e75681273e",
+      "crates/lean_xmss/src/metal_chains.rs": "611a2e879f258a73838b4bc3fde56f45a5e4566c42075abeb1986583afceecfe",
+      "crates/lean_xmss/src/metal_trial/sliced.rs": "0fedfa4c8861c7f2735a6530bad4cc06d89a7f8944c61b9f791ffcdd90fc8792",
+      "crates/lean_xmss/src/metal_trial/trial.metal": "53ceed0406c0a10877411d996ea6e3a7a91a029e7b945f191cfd70a53f0ea64f",
+      "crates/lean_xmss/src/metal_trial.rs": "0a396e49efc28284a3b730d4eb28aa8aa4eb20e07f837d351cf1fce404bfe863",
+      "crates/lean_xmss/src/metal_wots/bundled.rs": "746fb647ecbb44be0abdd9cdda029739fa1c5974942f27e7e9522fe300491822",
+      "crates/lean_xmss/src/metal_wots/wots.metal": "2a9acfdf870bc67dfad0e20d25781e255a1cb809dd04f0c0f9a98acdf259f730",
+      "crates/lean_xmss/src/metal_wots.rs": "ecb3edddd22a6c9322113a6f7d64347bc73a59d84ae8f93044e50527269f7ed8",
+      "crates/lean_xmss/src/scheme.rs": "c14ec425f4d23dedde09a403f6b441484cdcdec3edf89d05dedb85d6d4cc0371",
+      "crates/lean_xmss/src/tree.rs": "9a43a4e1420b1e33b8cf2feac48ef038d9b6850bf21397a26173d5fff6956d0f",
+      "crates/lean_xmss/src/wots.rs": "8085751e2cec2d65a0252111eb12c2b161699845f6ff85924d8f9dcc9bdb2a0c",
+      "crates/metal-runtime/Cargo.toml": "5e89621e935cb42545c44ae04306a1925bf6c4e4cd31c1da5daeb17439755a40",
+      "crates/metal-runtime/src/lib.rs": "0b4c79050836bbfe5a3ed7e003e94b0889f2238a9180b9f4627aab1289406ca0",
+      "crates/lean_xmss/tests/lean_xmss/known_answer.hex": "5539b526301db413d178732c7d75a58a33f27bba810365c5fa8bff416a8cfe41"
+    }
+  },
+  "lh22": {
+    "head": "fbd087d2ebafcb5944a1e1a80e868efd13f21720",
+    "patch_sha256": "94d3b57836091f85575fd452147d522ea0f8aa3ab69d080ade25e603450152e0",
+    "original_patch_sha256": "8caf39a74f9643e697ad2fdf82768f92ccb53c0fc4a1ae69b6730bcaadd4583d"
+  },
+  "leanVM_0.23.0": {
+    "head": "549c90a78fec7eb4a74efc0d5b986fc7f69eac06",
+    "sha256": {
+      "Cargo.toml": "ef8d6eb2415c7e8b34611b2fd28eee78720e6c2f0a21ea7656ef1c36423d3bd3",
+      "crates/keccak256/Cargo.toml": "75f030df657c3fec63595fae2c0f3a4a182e304c8ef565ec9b529d020e863382",
+      "crates/keccak256/src/lanes.rs": "b31bc97acc45b04accfb7866b4864138bed27c89bf0d3240791dd17ae2015edb",
+      "crates/keccak256/src/lib.rs": "e077415973e4b4544daea2a76202e5acaebb6e0607ff9861d6e1df446926d1db",
+      "crates/keccak256/src/positions.rs": "c62cae6617b2996d4f8ed0c51ed36d948d6890cec4ed63e3c2b01075d26cde57",
+      "crates/keccak256/src/single_avx512.rs": "d3a2f33c7b8b47c195c49556c024f4b31b4c8e29a85b637d975ca66e3eb0185f",
+      "crates/lean_xmss/Cargo.toml": "a1976c4d0fdfe33058e99f902a1fbdc239ccdb9ad414965ada113aff9b8e6ba8",
+      "crates/lean_xmss/src/hash.rs": "3a2c44e4aadcd1899764b29bfa6c82e46a0e485c0cfa698ebfe3652689a4da4f",
+      "crates/lean_xmss/src/lib.rs": "f0dac51ee7963cc09f3ede43fa89980d02d2000d74c709d429c81d3115d19775",
+      "crates/lean_xmss/src/scheme.rs": "5549ed2adbb6780cb4c8c3e78d5b9d0dad32a2f987c400d6d266f2d4f745fa9c",
+      "crates/lean_xmss/src/tree.rs": "f550e01f1ee067d2b45805ce32abc5820880216f1d8cdfe36056f097b4e2ffee",
+      "crates/lean_xmss/src/wots.rs": "fd82dcba2f3d0c676dc9f235fd9e9a5343708d7cb1fa6f0f5855f7a34ecdea36",
+      "crates/lean_xmss/tests/lean_xmss/known_answer.hex": "e8900887f2d6d171428d76c53e40cad78b486787c84812ff5d41a051761c8b5a"
+    }
+  },
+  "leanVM_0.23.0_opt": {
+    "head": "549c90a78fec7eb4a74efc0d5b986fc7f69eac06",
+    "sha256": {
+      "Cargo.toml": "dafe5f398e61bc4b46d27adb152f5fb4d0a38b72b016ea99bb74e07057197d41",
+      "crates/keccak256/Cargo.toml": "75f030df657c3fec63595fae2c0f3a4a182e304c8ef565ec9b529d020e863382",
+      "crates/keccak256/src/lanes.rs": "b31bc97acc45b04accfb7866b4864138bed27c89bf0d3240791dd17ae2015edb",
+      "crates/keccak256/src/lib.rs": "e077415973e4b4544daea2a76202e5acaebb6e0607ff9861d6e1df446926d1db",
+      "crates/keccak256/src/positions.rs": "c62cae6617b2996d4f8ed0c51ed36d948d6890cec4ed63e3c2b01075d26cde57",
+      "crates/keccak256/src/single_avx512.rs": "d3a2f33c7b8b47c195c49556c024f4b31b4c8e29a85b637d975ca66e3eb0185f",
+      "crates/lean_xmss/Cargo.toml": "59be1e4185374446dc9f1091f04148660e2aebd3a0c49debe1eb7b873926f103",
+      "crates/lean_xmss/src/hash.rs": "3a2c44e4aadcd1899764b29bfa6c82e46a0e485c0cfa698ebfe3652689a4da4f",
+      "crates/lean_xmss/src/lib.rs": "7496d69c1936027b89269786433d8a9bff473f43e2e216ae45194a67a28bb0ec",
+      "crates/lean_xmss/src/metal_chains/chains.metal": "b853560c5eb479975965ff7b0243ce66a505dcd4d206d0b60e5945ddf718af8b",
+      "crates/lean_xmss/src/metal_chains/post.rs": "1a70c6bf438a27074e004d973011e36c29a09c784a482760eb4f68cc5fe2bbb8",
+      "crates/lean_xmss/src/metal_chains.rs": "eaaa7a6036bac14ce50f155e9698734699d8ec86bada0810484aff52f43ca257",
+      "crates/lean_xmss/src/metal_common.metal": "3e73a88131437548efd313212ed235bddb0be12ce60eae4f531ad3e9487f345b",
+      "crates/lean_xmss/src/metal_tests.rs": "2898f1b6bb2cff8c26a4f96c76712aa1d028b299e8328afdf67f8d6c5d2d23bb",
+      "crates/lean_xmss/src/metal_trial/sliced.rs": "0fedfa4c8861c7f2735a6530bad4cc06d89a7f8944c61b9f791ffcdd90fc8792",
+      "crates/lean_xmss/src/metal_trial/trial.metal": "049d09d8eb779ff479e5e7c8644a450626636662ce44fe607f510ea1ca9c9cdd",
+      "crates/lean_xmss/src/metal_trial.rs": "37296b33d2ebd7f956455db2ea78911d9a413deb919b21b27cdc53fd354881d6",
+      "crates/lean_xmss/src/metal_wots/bundled.rs": "e0f7678704d9d30450996463587384607767ba8fb4745d9c7eeb0efbb00e472e",
+      "crates/lean_xmss/src/metal_wots/wots.metal": "43e21dcc09c004c98a61773a433ec5a8de7489f6898f7b71d824752a43487835",
+      "crates/lean_xmss/src/metal_wots.rs": "18fedf9a225b729d0f90ff78282af71f7aa0707cabaf5d4d17c1a8470844450f",
+      "crates/lean_xmss/src/scheme.rs": "45cceb0c971a4d56cdf859adb74e6b968e80132153462c9a099726acf91feb00",
+      "crates/lean_xmss/src/tree.rs": "b4a124f30530127afce7aa7c15249d93f5c8185009eb4d97519cd49b337102fd",
+      "crates/lean_xmss/src/wots.rs": "15ade8939c485d932c9fac01e490c4642e4ddea9414ddbdb3ae724d75a3054d3",
+      "crates/metal-runtime/Cargo.toml": "5e89621e935cb42545c44ae04306a1925bf6c4e4cd31c1da5daeb17439755a40",
+      "crates/metal-runtime/src/lib.rs": "0b4c79050836bbfe5a3ed7e003e94b0889f2238a9180b9f4627aab1289406ca0",
+      "crates/lean_xmss/tests/lean_xmss/known_answer.hex": "e8900887f2d6d171428d76c53e40cad78b486787c84812ff5d41a051761c8b5a"
+    }
+  },
+  "lh23": {
+    "head": "fbd087d2ebafcb5944a1e1a80e868efd13f21720",
+    "patch_sha256": "a23d6a1d7a38638f255d3cc7ec66c7dee2c501c9fe09fe81ed2b1ecd30659148",
+    "original_patch_sha256": "21bb5e672e819bafdf969b4dcbe85049333ace364a35f3d1d0c26ebee3fb3877"
+  },
+  "leanVM_0.25.0": {
+    "head": "9e2be15fa108cebd2b374f20e7e5955af6cacdbf",
+    "sha256": {
+      "Cargo.toml": "a18e083fe15466b3fa594083140e93671f468830bf5b58258ff3b82de7f0e949",
+      "crates/keccak256/Cargo.toml": "fa56105f05fa9e927de7151dad86be4a0b1ea567969249945f40a256663cc8e7",
+      "crates/keccak256/src/lanes.rs": "b8ddce40edba467b31ec9339807b511e80ff62f92fbb4f1fc1da79659dadf9a3",
+      "crates/keccak256/src/lib.rs": "7b0657c6b0e0ac014853971d65cdddeced02244cef5e19e4d4f2f37584dd4ec1",
+      "crates/keccak256/src/positions.rs": "84e57267476776e17bf3e862592c4830c257ce7e0822323ad8e40e378da0f703",
+      "crates/keccak256/src/single_avx512.rs": "d3a2f33c7b8b47c195c49556c024f4b31b4c8e29a85b637d975ca66e3eb0185f",
+      "crates/lean_xmss/Cargo.toml": "a1976c4d0fdfe33058e99f902a1fbdc239ccdb9ad414965ada113aff9b8e6ba8",
+      "crates/lean_xmss/src/hash.rs": "70c90afe18fb23b81b8f12603a6f55451f2f44773661a0ca3bdf851377e1b13f",
+      "crates/lean_xmss/src/lib.rs": "d404320ed01693a9d368e9b289aae273c0ddf1fc6b8a825a5c2adfc83a5617a9",
+      "crates/lean_xmss/src/reference.rs": "5dfd0fdd5cc02d90e8b35c10dbcf5d5e50325c55e7f07b517ab28fb446df4b86",
+      "crates/lean_xmss/src/scheme.rs": "02b2085723090889d80c6c7aff134a325fbd8bba87ac1dd27eb88304a4925ce4",
+      "crates/lean_xmss/src/tree.rs": "94d5b18afcf1340b9d4e56b2529af87161980d449a741799f51592115d0b0951",
+      "crates/lean_xmss/src/wots.rs": "91e979aca6b07605c8a7f48fb5f6f81a653fcda76e934480a99246e65f6fc59c",
+      "crates/lean_xmss/tests/lean_xmss/known_answer.hex": "2be15bf635dc4dc81527425f80c37c57a9b2a5c98825ed24e7d9547efceda513"
+    }
+  },
+  "leanVM_0.25.0_opt": {
+    "head": "9e2be15fa108cebd2b374f20e7e5955af6cacdbf",
+    "sha256": {
+      "Cargo.toml": "4c3ec8680edeaa6a5ce9f27c8e7de7221be2dbd2f2c45c63273a3f1813312572",
+      "crates/keccak256/Cargo.toml": "fa56105f05fa9e927de7151dad86be4a0b1ea567969249945f40a256663cc8e7",
+      "crates/keccak256/src/lanes.rs": "b8ddce40edba467b31ec9339807b511e80ff62f92fbb4f1fc1da79659dadf9a3",
+      "crates/keccak256/src/lib.rs": "7b0657c6b0e0ac014853971d65cdddeced02244cef5e19e4d4f2f37584dd4ec1",
+      "crates/keccak256/src/positions.rs": "84e57267476776e17bf3e862592c4830c257ce7e0822323ad8e40e378da0f703",
+      "crates/keccak256/src/single_avx512.rs": "d3a2f33c7b8b47c195c49556c024f4b31b4c8e29a85b637d975ca66e3eb0185f",
+      "crates/lean_xmss/Cargo.toml": "59be1e4185374446dc9f1091f04148660e2aebd3a0c49debe1eb7b873926f103",
+      "crates/lean_xmss/src/hash.rs": "70c90afe18fb23b81b8f12603a6f55451f2f44773661a0ca3bdf851377e1b13f",
+      "crates/lean_xmss/src/lib.rs": "15209366f0f25d5b76f3398ecec17d9970ce9a975e7b561200af7c60df243438",
+      "crates/lean_xmss/src/metal_chains/chains.metal": "b853560c5eb479975965ff7b0243ce66a505dcd4d206d0b60e5945ddf718af8b",
+      "crates/lean_xmss/src/metal_chains/post.rs": "1a70c6bf438a27074e004d973011e36c29a09c784a482760eb4f68cc5fe2bbb8",
+      "crates/lean_xmss/src/metal_chains.rs": "eaaa7a6036bac14ce50f155e9698734699d8ec86bada0810484aff52f43ca257",
+      "crates/lean_xmss/src/metal_common.metal": "eae3b9ee6e8657b59ff0076bef0922c76991dfc1ada88246f9217fe77b4088ba",
+      "crates/lean_xmss/src/metal_tests.rs": "2898f1b6bb2cff8c26a4f96c76712aa1d028b299e8328afdf67f8d6c5d2d23bb",
+      "crates/lean_xmss/src/metal_trial/sliced.rs": "0fedfa4c8861c7f2735a6530bad4cc06d89a7f8944c61b9f791ffcdd90fc8792",
+      "crates/lean_xmss/src/metal_trial/trial.metal": "049d09d8eb779ff479e5e7c8644a450626636662ce44fe607f510ea1ca9c9cdd",
+      "crates/lean_xmss/src/metal_trial.rs": "c4426aa3d66d0628f7c02358ab30bd2f16e6d2e65fdef7c877cf95a291d204d3",
+      "crates/lean_xmss/src/metal_wots/bundled.rs": "e0f7678704d9d30450996463587384607767ba8fb4745d9c7eeb0efbb00e472e",
+      "crates/lean_xmss/src/metal_wots/wots.metal": "43e21dcc09c004c98a61773a433ec5a8de7489f6898f7b71d824752a43487835",
+      "crates/lean_xmss/src/metal_wots.rs": "18fedf9a225b729d0f90ff78282af71f7aa0707cabaf5d4d17c1a8470844450f",
+      "crates/lean_xmss/src/reference.rs": "5dfd0fdd5cc02d90e8b35c10dbcf5d5e50325c55e7f07b517ab28fb446df4b86",
+      "crates/lean_xmss/src/scheme.rs": "05f4ae8cff0d3862844820ab6132d0b6aeae333a35ac27a1cfcb5678f9324413",
+      "crates/lean_xmss/src/tree.rs": "f3bfeeed65a0dd751eae086140d304af1b5d3d4fe4eef22f8015bdba87996673",
+      "crates/lean_xmss/src/wots.rs": "b9f09a6c40a6a2ca759b4637428988d7128b0c6131ec2d3b35a710f91fc34365",
+      "crates/metal-runtime/Cargo.toml": "5e89621e935cb42545c44ae04306a1925bf6c4e4cd31c1da5daeb17439755a40",
+      "crates/metal-runtime/src/lib.rs": "0b4c79050836bbfe5a3ed7e003e94b0889f2238a9180b9f4627aab1289406ca0",
+      "crates/lean_xmss/tests/lean_xmss/known_answer.hex": "2be15bf635dc4dc81527425f80c37c57a9b2a5c98825ed24e7d9547efceda513"
+    }
+  },
+  "lh25": {
+    "head": "fbd087d2ebafcb5944a1e1a80e868efd13f21720",
+    "patch_sha256": "0cca5d9789f0f7953edda33f60ac169d341bc208fa59c56edae7a782d229b2b7",
+    "original_patch_sha256": "9bf3ccb6e82d2ca24dcdf155b1021109e419fda6d4e197395cf186011afd250c"
+  }
+}

@@ -1,0 +1,154 @@
+[
+  {
+    "pair": 0,
+    "command": [
+      "./bin/vc23",
+      "izar_tests::orb_leanxmss_benchmark",
+      "--ignored",
+      "--exact",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "environment": {
+      "ORB_BACKEND": "cpu",
+      "ORB_BENCH_CSV": "./data/v23/00-cpu.csv",
+      "ORB_BENCH_KEY": "71",
+      "ORB_BENCH_GAP_MS": "0",
+      "ORB_BENCH_WARM": "8",
+      "ORB_BENCH_COUNT": "96"
+    }
+  },
+  {
+    "pair": 0,
+    "command": [
+      "./bin/vc23",
+      "izar_tests::orb_leanxmss_benchmark",
+      "--ignored",
+      "--exact",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "environment": {
+      "ORB_BACKEND": "gpu",
+      "ORB_BENCH_CSV": "./data/v23/00-gpu.csv",
+      "ORB_BENCH_KEY": "71",
+      "ORB_BENCH_GAP_MS": "0",
+      "ORB_BENCH_WARM": "8",
+      "ORB_BENCH_COUNT": "96"
+    }
+  },
+  {
+    "pair": 1,
+    "command": [
+      "./bin/vc23",
+      "izar_tests::orb_leanxmss_benchmark",
+      "--ignored",
+      "--exact",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "environment": {
+      "ORB_BACKEND": "gpu",
+      "ORB_BENCH_CSV": "./data/v23/01-gpu.csv",
+      "ORB_BENCH_KEY": "72",
+      "ORB_BENCH_GAP_MS": "0",
+      "ORB_BENCH_WARM": "8",
+      "ORB_BENCH_COUNT": "96"
+    }
+  },
+  {
+    "pair": 1,
+    "command": [
+      "./bin/vc23",
+      "izar_tests::orb_leanxmss_benchmark",
+      "--ignored",
+      "--exact",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "environment": {
+      "ORB_BACKEND": "cpu",
+      "ORB_BENCH_CSV": "./data/v23/01-cpu.csv",
+      "ORB_BENCH_KEY": "72",
+      "ORB_BENCH_GAP_MS": "0",
+      "ORB_BENCH_WARM": "8",
+      "ORB_BENCH_COUNT": "96"
+    }
+  },
+  {
+    "pair": 2,
+    "command": [
+      "./bin/vc23",
+      "izar_tests::orb_leanxmss_benchmark",
+      "--ignored",
+      "--exact",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "environment": {
+      "ORB_BACKEND": "cpu",
+      "ORB_BENCH_CSV": "./data/v23/02-cpu.csv",
+      "ORB_BENCH_KEY": "73",
+      "ORB_BENCH_GAP_MS": "0",
+      "ORB_BENCH_WARM": "8",
+      "ORB_BENCH_COUNT": "96"
+    }
+  },
+  {
+    "pair": 2,
+    "command": [
+      "./bin/vc23",
+      "izar_tests::orb_leanxmss_benchmark",
+      "--ignored",
+      "--exact",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "environment": {
+      "ORB_BACKEND": "gpu",
+      "ORB_BENCH_CSV": "./data/v23/02-gpu.csv",
+      "ORB_BENCH_KEY": "73",
+      "ORB_BENCH_GAP_MS": "0",
+      "ORB_BENCH_WARM": "8",
+      "ORB_BENCH_COUNT": "96"
+    }
+  },
+  {
+    "pair": 3,
+    "command": [
+      "./bin/vc23",
+      "izar_tests::orb_leanxmss_benchmark",
+      "--ignored",
+      "--exact",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "environment": {
+      "ORB_BACKEND": "gpu",
+      "ORB_BENCH_CSV": "./data/v23/03-gpu.csv",
+      "ORB_BENCH_KEY": "74",
+      "ORB_BENCH_GAP_MS": "0",
+      "ORB_BENCH_WARM": "8",
+      "ORB_BENCH_COUNT": "96"
+    }
+  },
+  {
+    "pair": 3,
+    "command": [
+      "./bin/vc23",
+      "izar_tests::orb_leanxmss_benchmark",
+      "--ignored",
+      "--exact",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "environment": {
+      "ORB_BACKEND": "cpu",
+      "ORB_BENCH_CSV": "./data/v23/03-cpu.csv",
+      "ORB_BENCH_KEY": "74",
+      "ORB_BENCH_GAP_MS": "0",
+      "ORB_BENCH_WARM": "8",
+      "ORB_BENCH_COUNT": "96"
+    }
+  }
+]

@@ -1,0 +1,12 @@
+/bin/
+/cargo/
+/data/
+/lh22/
+/lh23/
+/lh25/
+/lighthouse/
+/log/
+/target/
+/tmp/
+/tools/
+__pycache__/

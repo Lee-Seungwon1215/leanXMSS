@@ -1,0 +1,21 @@
+
+running 16 tests
+test izar_tests::a_block_takes_the_next_leaf_and_is_signed_once_per_slot ... ok
+test izar_tests::a_key_signs_at_its_leaves_only_and_not_at_its_registration_leaf ... ok
+test izar_tests::a_key_without_a_leaf_counter_does_not_sign ... ok
+test izar_tests::attestations_take_the_next_leaf_and_are_signed_once_per_target_epoch ... ok
+test izar_tests::doppelganger_protection_holds_back_every_xmss_signature ... ok
+test izar_tests::every_message_of_a_key_takes_a_leaf_of_its_own ... ok
+test izar_tests::expiry_while_waiting_for_slashing_db_leaves_no_signing_records ... ok
+test izar_tests::external_izar_signing_restart ... ignored, requires an external synthetic Izar testnet and exclusively assigned throwaway keys
+test izar_tests::keys_are_prepared_ahead ... ok
+test izar_tests::only_a_validator_with_a_checked_key_that_may_sign_signs ... ok
+test izar_tests::orb_leanxmss_benchmark ... ignored, standalone CPU / Metal comparison with a private slashing database
+test izar_tests::orb_live_vc ... ignored, explicit, local disposable orb-pair fixtures only
+test izar_tests::orb_slot_sign ... ignored, offline Izar slot-1 duty workload
+test izar_tests::the_randao_reveal_is_the_vrf_proof_of_the_slot ... ok
+test izar_tests::validators_are_named_by_their_xmss_keys_in_the_registry_from_izar_on ... ok
+test izar_tests::xmss_keys_do_not_sign_before_the_izar_fork ... ok
+
+test result: ok. 12 passed; 0 failed; 4 ignored; 0 measured; 8 filtered out; finished in 1.04s
+

@@ -1,0 +1,62 @@
+{
+  "22": {
+    "version": "22",
+    "validators": "16000",
+    "core": "7168",
+    "orbit": "1024",
+    "slot": "1",
+    "committees": "2",
+    "duties": "256",
+    "genesis": "0x7b5ad5c48a72d28addc03deb9c37aa65b58919f69700bdd22b98e6c79ea9464b",
+    "root": "0x503047cb1f92d784725495785749fdf419d7a4665aacb8bf5518cd63d16859e9",
+    "stake_eth": "31379840",
+    "assigned_core": "224",
+    "assigned_orbit": "32",
+    "actual_keys": "256",
+    "tiers": {
+      "medium": 96,
+      "small": 82,
+      "big": 78
+    }
+  },
+  "23": {
+    "version": "23",
+    "validators": "16000",
+    "core": "7168",
+    "orbit": "1024",
+    "slot": "1",
+    "committees": "2",
+    "duties": "256",
+    "genesis": "0xb61eb278a8baecb22a42c665fe0f608481a0bd2fc3bb26aa6cba831f45b308a7",
+    "root": "0x526d3b189a0a182665d1f7c7096f1eb3edacfba31e098052a8810b311ca97e69",
+    "stake_eth": "31379840",
+    "assigned_core": "224",
+    "assigned_orbit": "32",
+    "actual_keys": "256",
+    "tiers": {
+      "medium": 96,
+      "small": 82,
+      "big": 78
+    }
+  },
+  "25": {
+    "version": "25",
+    "validators": "16000",
+    "core": "7168",
+    "orbit": "1024",
+    "slot": "1",
+    "committees": "2",
+    "duties": "256",
+    "genesis": "0x51d7155f2d15a6ac3e73ee470204895e90338e2a7d933a122a9059b358cc8591",
+    "root": "0xd8d03851f997636172451ce18aa693ebfaaad181fe06a34bfc73c2ff7948ed10",
+    "stake_eth": "31379840",
+    "assigned_core": "224",
+    "assigned_orbit": "32",
+    "actual_keys": "256",
+    "tiers": {
+      "medium": 96,
+      "small": 82,
+      "big": 78
+    }
+  }
+}

@@ -1,0 +1,7 @@
+version,metric,pairs,gpu_arm_rx,cpu_median_us,gpu_median_us,cpu_over_gpu,reduction_pct
+25,sign_ns,8,gpu,31678.208,5152.979,6.147552,83.7334
+25,vc_ns,8,gpu,32143.5415,5494.1665,5.850486,82.9074
+25,vc_ipc_local_check_ns,8,gpu,32349.5835,5662.021,5.713434,82.4974
+25,verify_ns,8,gpu,32.125,967.875,0.033191,-2912.8405
+25,verify_to_pool_ns,8,gpu,35.916,984.021,0.036499,-2639.7845
+25,sign_to_ack_ns,8,gpu,32644.271,6668.271,4.895463,79.5729
